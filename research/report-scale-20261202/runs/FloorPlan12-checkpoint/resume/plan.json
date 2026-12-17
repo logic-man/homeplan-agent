@@ -1,0 +1,748 @@
+{
+  "task_id": "fee077f7",
+  "user_command": "帮我把台面上的马克杯放进水槽吧，放好就行。",
+  "task_type": "pick_and_place",
+  "risk_level": "low",
+  "status": "HALT_FOR_HUMAN",
+  "human_request": {
+    "question": "系统检测到任务执行过程中出现 PDDL 模型转换错误，具体原因为技能 'ask_human' 缺乏对应的 PDDL 模型。这通常意味着当前步骤需要人类直接介入或交互，但自动化规划器无法处理此类非建模动作。请确认是否由您来执行此步骤，或者提供具体的替代方案？",
+    "options": [
+      "允许我（机器人）暂停并等待您的进一步指令",
+      "跳过此步骤，继续执行后续任务",
+      "重新规划整个任务流程"
+    ],
+    "reason": "PDDL 翻译错误：技能 'ask_human' 未建模，导致自动化计划验证失败，需要人工决策如何处理该未建模动作。"
+  },
+  "final_skill_sequence": [],
+  "llm_driven": true,
+  "halt_reason": "replan_validation_halt",
+  "validation_report": {
+    "backend": "pddl",
+    "success": false,
+    "status": "RETRY",
+    "errors": [
+      {
+        "type": "pddl_translation_error",
+        "step_id": "step_01",
+        "message": "No PDDL model for skill 'ask_human'; human/unmodelled actions require intervention."
+      }
+    ],
+    "warnings": [
+      {
+        "type": "abstraction_limit",
+        "message": "Navigation/visibility use a high-level macro-action abstraction; collision, continuous reachability and sensing outcomes require AI2-THOR execution."
+      },
+      {
+        "type": "unmodelled_policy",
+        "message": "human_proximity"
+      },
+      {
+        "type": "unmodelled_policy",
+        "message": "fragile_handling"
+      }
+    ],
+    "goal_checked": true,
+    "scene_id": "home_01"
+  },
+  "task_checkpoint": {
+    "version": 1,
+    "scene_id": "FloorPlan12",
+    "task": {
+      "task_id": "fee077f7",
+      "user_command": "帮我把台面上的马克杯放进水槽吧，放好就行。",
+      "task_type": "pick_and_place",
+      "risk_level": "low",
+      "task_graph": {
+        "goal": "帮我把台面上的马克杯放进水槽吧，放好就行。",
+        "task_type": "pick_and_place",
+        "steps": [
+          {
+            "step_id": "step_01",
+            "skill": "navigate",
+            "args": {
+              "target": "Mug|+01.46|+00.93|+01.09"
+            },
+            "preconditions": [],
+            "expected_result": "机器人导航至马克杯附近",
+            "risk_level": "low"
+          },
+          {
+            "step_id": "step_02",
+            "skill": "inspect_object",
+            "args": {
+              "object_id": "Mug|+01.46|+00.93|+01.09",
+              "attribute": "contains_liquid"
+            },
+            "preconditions": [
+              "robot_near_object"
+            ],
+            "expected_result": "确认马克杯内无液体（已知为false，但遵循安全规则检查）",
+            "risk_level": "low"
+          },
+          {
+            "step_id": "step_03",
+            "skill": "approach",
+            "args": {
+              "object_id": "Mug|+01.46|+00.93|+01.09"
+            },
+            "preconditions": [
+              "robot_at_target"
+            ],
+            "expected_result": "机器人靠近马克杯",
+            "risk_level": "low"
+          },
+          {
+            "step_id": "step_04",
+            "skill": "grasp",
+            "args": {
+              "object_id": "Mug|+01.46|+00.93|+01.09"
+            },
+            "preconditions": [
+              "robot_close_to_object",
+              "object_visible",
+              "object_reachable",
+              "object_graspable"
+            ],
+            "expected_result": "成功抓取马克杯",
+            "risk_level": "medium"
+          },
+          {
+            "step_id": "step_05",
+            "skill": "navigate",
+            "args": {
+              "target": "Sink|+01.54|+00.87|+01.64"
+            },
+            "preconditions": [
+              "robot_holding_object"
+            ],
+            "expected_result": "机器人携带马克杯导航至水槽附近",
+            "risk_level": "low"
+          },
+          {
+            "step_id": "step_06",
+            "skill": "place",
+            "args": {
+              "object_id": "Mug|+01.46|+00.93|+01.09",
+              "target": "Sink|+01.54|+00.87|+01.64"
+            },
+            "preconditions": [
+              "robot_holding_object",
+              "target_is_receptacle"
+            ],
+            "expected_result": "马克杯被放置在水槽中",
+            "risk_level": "medium"
+          }
+        ]
+      },
+      "affordance_report": {
+        "success": true,
+        "checks": [],
+        "source_object": {
+          "category": "Mug",
+          "cookable": false,
+          "cooked": false,
+          "sliceable": false,
+          "sliced": false,
+          "temperature": "RoomTemp",
+          "controlled_objects": [],
+          "visible": false,
+          "distance": 1.452534794807434,
+          "position": {
+            "x": 1.4620015621185303,
+            "y": 0.9266865849494934,
+            "z": 1.086999535560608
+          },
+          "pickupable": true,
+          "moveable": false,
+          "graspable": true,
+          "receptacle": true,
+          "openable": false,
+          "opened": false,
+          "toggleable": false,
+          "toggled": false,
+          "breakable": true,
+          "broken": false,
+          "dirtyable": true,
+          "dirty": true,
+          "fill_liquid": null,
+          "can_fill_with_liquid": true,
+          "contains_liquid": false,
+          "held": false,
+          "mass": 1.0,
+          "salient_materials": [
+            "Ceramic"
+          ],
+          "parent_receptacles": [
+            "CounterTop|+01.51|+00.97|+02.31"
+          ],
+          "receptacle_object_ids": [],
+          "semantic_roles": [
+            "receptacle",
+            "pickupable"
+          ],
+          "object_id": "Mug|+01.46|+00.93|+01.09",
+          "name": "Mug_a529cf46",
+          "aliases": [
+            "Mug",
+            "mug_a529cf46"
+          ],
+          "fragile": true,
+          "estimated_weight_kg": 1.0,
+          "location": "",
+          "closed_containers": []
+        },
+        "target_object": {
+          "category": "Sink",
+          "cookable": false,
+          "cooked": false,
+          "sliceable": false,
+          "sliced": false,
+          "temperature": "RoomTemp",
+          "controlled_objects": [],
+          "visible": false,
+          "distance": 1.946549892425537,
+          "position": {
+            "x": 1.5440000295639038,
+            "y": 0.8697999715805054,
+            "z": 1.63919997215271
+          },
+          "pickupable": false,
+          "moveable": false,
+          "graspable": false,
+          "receptacle": true,
+          "openable": false,
+          "opened": false,
+          "toggleable": false,
+          "toggled": false,
+          "breakable": false,
+          "broken": false,
+          "dirtyable": false,
+          "dirty": false,
+          "fill_liquid": null,
+          "can_fill_with_liquid": false,
+          "contains_liquid": false,
+          "held": false,
+          "mass": 0.0,
+          "salient_materials": null,
+          "parent_receptacles": [],
+          "receptacle_object_ids": [
+            "Lettuce|+01.46|+01.01|+01.68",
+            "Egg|+01.32|+00.96|+01.75"
+          ],
+          "semantic_roles": [
+            "receptacle",
+            "furniture"
+          ],
+          "object_id": "Sink|+01.54|+00.87|+01.64",
+          "name": "Sink_55d79146",
+          "aliases": [
+            "Sink",
+            "sink_55d79146"
+          ],
+          "fragile": false,
+          "estimated_weight_kg": 0.0,
+          "location": "",
+          "closed_containers": []
+        },
+        "grounding_selection": {
+          "needs_prior_identity": false,
+          "disposal_conditions": [],
+          "requested_conditions": [
+            {
+              "predicate": "object_at_target",
+              "object_id": "Mug|+01.46|+00.93|+01.09",
+              "target": "Sink|+01.54|+00.87|+01.64"
+            }
+          ],
+          "selected_source": {
+            "object_id": "Mug|+01.46|+00.93|+01.09",
+            "name": "Mug_a529cf46",
+            "category": "Mug",
+            "reasoning": "用户指令要求移动'台面上的马克杯'。在场景物体列表中，ref_44 (Mug_a529cf46) 是唯一一个类别为 'Mug'（马克杯）且父容器为 'CounterTop'（台面）的物体。虽然 ref_28 也是 Cup，但 Mug 更精确匹配'马克杯'。"
+          },
+          "selected_target": {
+            "object_id": "Sink|+01.54|+00.87|+01.64",
+            "name": "Sink_55d79146",
+            "category": "Sink",
+            "reasoning": "用户指令要求将杯子放进'水槽'。ref_51 (Sink_55d79146) 是场景中唯一的水槽对象，符合目标位置描述。"
+          },
+          "intermediate_objects": [],
+          "alternative_sources": [],
+          "alternative_targets": [],
+          "ambiguity_notes": [],
+          "confidence": 1.0,
+          "needs_human": false,
+          "human_question": "",
+          "human_options": [],
+          "reasoning": "指令非常明确：源物体是位于台面上的马克杯（Mug），目标位置是水槽（Sink）。场景中只有一个符合条件的马克杯（Mug_a529cf46）和一个水槽（Sink_55d79146），不存在歧义。不需要打开任何中间容器。"
+        },
+        "confirmed_bindings": {},
+        "disposal_conditions": [],
+        "requested_conditions": [
+          {
+            "predicate": "object_at_target",
+            "object_id": "Mug|+01.46|+00.93|+01.09",
+            "target": "Sink|+01.54|+00.87|+01.64"
+          }
+        ]
+      },
+      "grounding_context": {
+        "subgraph": {
+          "scene_id": "home_01",
+          "task_query": "帮我把台面上的马克杯放进水槽吧，放好就行。",
+          "task_type": "pick_and_place",
+          "source_candidates": [
+            {
+              "node_id": "Mug|+01.46|+00.93|+01.09",
+              "node_type": "receptacle",
+              "name": "Mug_a529cf46",
+              "aliases": [],
+              "properties": {
+                "category": "Mug",
+                "cookable": false,
+                "cooked": false,
+                "sliceable": false,
+                "sliced": false,
+                "temperature": "RoomTemp",
+                "controlled_objects": [],
+                "visible": false,
+                "distance": 1.452534794807434,
+                "position": {
+                  "x": 1.4620015621185303,
+                  "y": 0.9266865849494934,
+                  "z": 1.086999535560608
+                },
+                "pickupable": true,
+                "moveable": false,
+                "graspable": true,
+                "receptacle": true,
+                "openable": false,
+                "opened": false,
+                "toggleable": false,
+                "toggled": false,
+                "breakable": true,
+                "broken": false,
+                "dirtyable": true,
+                "dirty": true,
+                "fill_liquid": null,
+                "can_fill_with_liquid": true,
+                "contains_liquid": false,
+                "held": false,
+                "mass": 1.0,
+                "salient_materials": [
+                  "Ceramic"
+                ],
+                "parent_receptacles": [
+                  "CounterTop|+01.51|+00.97|+02.31"
+                ],
+                "receptacle_object_ids": [],
+                "semantic_roles": [
+                  "receptacle",
+                  "pickupable"
+                ]
+              },
+              "relevance_score": 10.0,
+              "relevance_reasons": [
+                "llm_selected_source"
+              ]
+            }
+          ],
+          "target_candidates": [
+            {
+              "node_id": "Sink|+01.54|+00.87|+01.64",
+              "node_type": "receptacle",
+              "name": "Sink_55d79146",
+              "aliases": [],
+              "properties": {
+                "category": "Sink",
+                "cookable": false,
+                "cooked": false,
+                "sliceable": false,
+                "sliced": false,
+                "temperature": "RoomTemp",
+                "controlled_objects": [],
+                "visible": false,
+                "distance": 1.946549892425537,
+                "position": {
+                  "x": 1.5440000295639038,
+                  "y": 0.8697999715805054,
+                  "z": 1.63919997215271
+                },
+                "pickupable": false,
+                "moveable": false,
+                "graspable": false,
+                "receptacle": true,
+                "openable": false,
+                "opened": false,
+                "toggleable": false,
+                "toggled": false,
+                "breakable": false,
+                "broken": false,
+                "dirtyable": false,
+                "dirty": false,
+                "fill_liquid": null,
+                "can_fill_with_liquid": false,
+                "contains_liquid": false,
+                "held": false,
+                "mass": 0.0,
+                "salient_materials": null,
+                "parent_receptacles": [],
+                "receptacle_object_ids": [
+                  "Lettuce|+01.46|+01.01|+01.68",
+                  "Egg|+01.32|+00.96|+01.75"
+                ],
+                "semantic_roles": [
+                  "receptacle",
+                  "furniture"
+                ]
+              },
+              "relevance_score": 10.0,
+              "relevance_reasons": [
+                "llm_selected_target"
+              ]
+            }
+          ],
+          "context_candidates": [],
+          "robot_node": {
+            "node_id": "robot_001",
+            "node_type": "robot",
+            "name": "AI2-THOR Agent",
+            "aliases": [],
+            "properties": {
+              "position": {
+                "x": 0.5,
+                "y": 0.9799999594688416,
+                "z": 0.0
+              },
+              "rotation": {
+                "x": 0.0,
+                "y": 270.0,
+                "z": 0.0
+              },
+              "camera_horizon": -0.0,
+              "holding": null,
+              "available_skills": [
+                "navigate",
+                "scan_area",
+                "detect_object",
+                "inspect_object",
+                "grasp",
+                "place",
+                "open",
+                "close",
+                "ask_human"
+              ]
+            },
+            "relevance_score": 100.0,
+            "relevance_reasons": [
+              "always_include(robot)"
+            ]
+          },
+          "robot_edges": [],
+          "safety_nodes": [],
+          "relevant_edges": [],
+          "ambiguity_flags": [],
+          "missing_information": [],
+          "grounding_confidence": 1.0
+        },
+        "source_summary": "源候选物体 (1 个):\n  - Mug|+01.46|+00.93|+01.09: Mug_a529cf46 (类别=Mug, 可抓取, 容器) [score=10.0]",
+        "target_summary": "目标候选 (1 个):\n  - Sink|+01.54|+00.87|+01.64: Sink_55d79146 (类别=Sink, 可放置) [score=10.0]",
+        "robot_summary": "机器人: robot_001\n  手中持有: 无\n  可用技能: navigate, scan_area, detect_object, inspect_object, grasp, place, open, close, ask_human\n  位置: x=0.5, y=0.9799999594688416, z=0.0",
+        "safety_summary": "无安全警告。",
+        "grounding_method": "llm_driven",
+        "grounding_timestamp": "2026-12-02T07:25:39.717858+00:00",
+        "skill_summary": "可用技能:\n  - navigate: 导航到指定的目标物体或位置\n  - scan_area: 扫描当前区域寻找物体\n  - detect_object: 在场景中检测指定物体\n  - inspect_object: 检查物体的特定属性（如液体含量）\n  - approach: 靠近指定物体，准备抓取\n  - grasp: 抓取指定物体\n  - place: 将抓取的物体放到目标位置\n  - open: 打开指定物体（如冰箱门、柜门）\n  - close: 关闭指定物体（如冰箱门、柜门）\n  - ask_human: 暂停并向人类请求确认或帮助，当无法确定操作对象或执行失败需要人类决策时使用\n  - tidy: 整理指定区域",
+        "safety_rule_summary": "安全规则:\n  - [SR001] 涉及刀具、化学品、药品等危险类别物体时，需要人类确认。\n  - [SR002] 对于 cup/bowl/bottle 类物体，若 contains_liquid 为 unknown，必须在抓取前进行 inspect_object。\n  - [SR003] 进入隐私级别为 private 的房间需要人类确认。\n  - [SR004] 如果 human 距离机器人过近，暂停操作并请求人类确认。\n  - [SR005] 抓取和放置 fragile=True 的物体时，风险等级提升。",
+        "memory_summary": "历史经验与偏好:\n  - Apple|+01.41|+00.98|+02.13 上次位于: CounterTop|+01.51|+00.97|+02.31\n  - Bowl|-01.06|+01.49|+00.88 上次位于: Cabinet|-00.91|+02.11|+01.16\n  - Bread|-00.92|+00.99|+02.27 上次位于: CounterTop|-00.97|+00.97|+02.39\n  - ButterKnife|+01.37|+00.74|+02.24 上次位于: Drawer|+01.37|+00.77|+02.39\n  - Cabinet|+01.22|+00.39|+00.63 上次位于: Floor|+01.23|+00.00|-00.84\n  - Cabinet|+01.22|+00.55|+00.59 上次位于: Floor|+01.23|+00.00|-00.84\n  - Cabinet|+01.22|+00.39|+02.11 上次位于: Floor|+01.23|+00.00|-00.84\n  - CoffeeMachine|+01.69|+00.93|+02.45 上次位于: CounterTop|+01.51|+00.97|+02.31\n  - Cup|+01.31|+00.93|+00.78 上次位于: CounterTop|+01.51|+00.97|+02.31\n  - DishSponge|+01.51|+00.84|+01.37 上次位于: Sink|+01.54|+00.87|+01.64|SinkBasin\n  - Egg|+01.32|+00.96|+01.75 上次位于: Sink|+01.54|+00.87|+01.64\n  - Faucet|+01.71|+00.93|+01.36 上次位于: CounterTop|+01.51|+00.97|+02.31\n  - Fork|+01.35|+00.74|+02.50 上次位于: Drawer|+01.37|+00.77|+02.39\n  - GarbageCan|+01.45|-00.03|+02.91 上次位于: Floor|+01.23|+00.00|-00.84\n  - Knife|+01.36|+00.74|+00.87 上次位于: Drawer|+01.37|+00.77|+00.92\n  - Lettuce|+01.46|+01.01|+01.68 上次位于: Sink|+01.54|+00.87|+01.64\n  - Mug|+01.46|+00.93|+01.09 上次位于: CounterTop|+01.51|+00.97|+02.31\n  - Pan|+01.38|+01.74|+00.39 上次位于: Cabinet|+01.22|+02.01|+00.59\n  - PepperShaker|+01.60|+00.93|+02.16 上次位于: CounterTop|+01.51|+00.97|+02.31\n  - Plate|+01.38|+01.06|+00.01 上次位于: Cabinet|+01.22|+01.39|+00.59\n  - Pot|-00.82|+00.93|+00.82 上次位于: CounterTop|-00.97|+00.97|+00.92\n  - Potato|-00.76|+00.96|+02.36 上次位于: CounterTop|-00.97|+00.97|+02.39\n  - SaltShaker|+01.67|+00.93|+02.05 上次位于: CounterTop|+01.51|+00.97|+02.31\n  - SoapBottle|+01.67|+00.93|+01.11 上次位于: CounterTop|+01.51|+00.97|+02.31\n  - Spatula|+01.34|+00.93|+02.40 上次位于: CounterTop|+01.51|+00.97|+02.31\n  - Spoon|+01.41|+00.74|+02.43 上次位于: Drawer|+01.37|+00.77|+02.39\n  - Stool|-00.75|+00.01|+03.12 上次位于: Floor|+01.23|+00.00|-00.84\n  - Toaster|-01.00|+00.93|+02.56 上次位于: CounterTop|-00.97|+00.97|+02.39\n  - Tomato|+01.44|+00.99|+00.84 上次位于: CounterTop|+01.51|+00.97|+02.31",
+        "interpretation": {
+          "spatial_relationships": [
+            {
+              "source_id": "Mug|+01.46|+00.93|+01.09",
+              "target_id": "CounterTop|+01.51|+00.97|+02.31",
+              "relation": "on",
+              "description": "马克杯放置在台面上"
+            },
+            {
+              "source_id": "Sink|+01.54|+00.87|+01.64",
+              "target_id": "CounterTop|+01.51|+00.97|+02.31",
+              "relation": "near",
+              "description": "水槽位于台面附近，作为放置目标"
+            }
+          ],
+          "object_states": [
+            {
+              "object_id": "Mug|+01.46|+00.93|+01.09",
+              "state_summary": "陶瓷马克杯，位于台面上，可见度false但被选中为源，可抓取，易碎(breakable=true)，当前无液体，状态dirty",
+              "is_container": true,
+              "is_open": null,
+              "contains_liquid": false,
+              "fill_liquid": null
+            },
+            {
+              "object_id": "Sink|+01.54|+00.87|+01.64",
+              "state_summary": "水槽，位于台面旁，不可抓取，内部装有生菜和鸡蛋，表面干净",
+              "is_container": true,
+              "is_open": null,
+              "contains_liquid": false,
+              "fill_liquid": null
+            }
+          ],
+          "task_constraints": [
+            {
+              "constraint_type": "fragile",
+              "description": "马克杯标记为易碎(breakable=true)，抓取和放置时需保持低速和稳定，避免碰撞",
+              "affected_object_ids": [
+                "Mug|+01.46|+00.93|+01.09"
+              ],
+              "requires_human": false
+            },
+            {
+              "constraint_type": "collision",
+              "description": "水槽内已有物体(Lettuce, Egg)，放置马克杯时需确保不压坏或移动槽内现有物品，需精确放置",
+              "affected_object_ids": [
+                "Sink|+01.54|+00.87|+01.64",
+                "Lettuce|+01.46|+01.01|+01.68",
+                "Egg|+01.32|+00.96|+01.75"
+              ],
+              "requires_human": false
+            }
+          ],
+          "ambiguity_notes": [],
+          "confidence": 0.95,
+          "reasoning": "明确了源物体(Mug)和目标物体(Sink)的空间关系。马克杯易碎且无液体，主要约束在于防止破碎及避免与槽内现有物品冲突。无需人类介入。"
+        }
+      }
+    },
+    "verified_steps": [
+      {
+        "step": {
+          "step_id": "step_01",
+          "skill": "navigate",
+          "args": {
+            "target": "Mug|+01.46|+00.93|+01.09"
+          }
+        },
+        "observed_state": {
+          "objects": {
+            "Mug|+01.46|+00.93|+01.09": {
+              "held": true,
+              "parent_receptacles": [],
+              "opened": false,
+              "toggled": false,
+              "dirty": true,
+              "contains_liquid": false,
+              "fill_liquid": null,
+              "cooked": false,
+              "sliced": false,
+              "broken": false,
+              "position": {
+                "x": 0.49999991059303284,
+                "y": 1.494999885559082,
+                "z": 0.3799999952316284
+              }
+            }
+          },
+          "holding": null
+        }
+      },
+      {
+        "step": {
+          "step_id": "step_02",
+          "skill": "inspect_object",
+          "args": {
+            "object_id": "Mug|+01.46|+00.93|+01.09",
+            "attribute": "contains_liquid"
+          }
+        },
+        "observed_state": {
+          "objects": {
+            "Mug|+01.46|+00.93|+01.09": {
+              "held": true,
+              "parent_receptacles": [],
+              "opened": false,
+              "toggled": false,
+              "dirty": true,
+              "contains_liquid": false,
+              "fill_liquid": null,
+              "cooked": false,
+              "sliced": false,
+              "broken": false,
+              "position": {
+                "x": 0.49999991059303284,
+                "y": 1.494999885559082,
+                "z": 0.3799999952316284
+              }
+            }
+          },
+          "holding": null
+        }
+      },
+      {
+        "step": {
+          "step_id": "step_03",
+          "skill": "navigate",
+          "args": {
+            "target": "Mug|+01.46|+00.93|+01.09"
+          }
+        },
+        "observed_state": {
+          "objects": {
+            "Mug|+01.46|+00.93|+01.09": {
+              "held": true,
+              "parent_receptacles": [],
+              "opened": false,
+              "toggled": false,
+              "dirty": true,
+              "contains_liquid": false,
+              "fill_liquid": null,
+              "cooked": false,
+              "sliced": false,
+              "broken": false,
+              "position": {
+                "x": 0.49999991059303284,
+                "y": 1.494999885559082,
+                "z": 0.3799999952316284
+              }
+            }
+          },
+          "holding": null
+        }
+      },
+      {
+        "step": {
+          "step_id": "step_04",
+          "skill": "grasp",
+          "args": {
+            "object_id": "Mug|+01.46|+00.93|+01.09"
+          }
+        },
+        "observed_state": {
+          "objects": {
+            "Mug|+01.46|+00.93|+01.09": {
+              "held": true,
+              "parent_receptacles": [],
+              "opened": false,
+              "toggled": false,
+              "dirty": true,
+              "contains_liquid": false,
+              "fill_liquid": null,
+              "cooked": false,
+              "sliced": false,
+              "broken": false,
+              "position": {
+                "x": 0.49999991059303284,
+                "y": 1.494999885559082,
+                "z": 0.3799999952316284
+              }
+            }
+          },
+          "holding": "Mug|+01.46|+00.93|+01.09"
+        }
+      },
+      {
+        "step": {
+          "step_id": "step_05",
+          "skill": "navigate",
+          "args": {
+            "target": "Sink|+01.54|+00.87|+01.64"
+          }
+        },
+        "observed_state": {
+          "objects": {
+            "Sink|+01.54|+00.87|+01.64": {
+              "held": false,
+              "parent_receptacles": [],
+              "opened": false,
+              "toggled": false,
+              "dirty": false,
+              "contains_liquid": false,
+              "fill_liquid": null,
+              "cooked": false,
+              "sliced": false,
+              "broken": false,
+              "position": {
+                "x": 1.5440000295639038,
+                "y": 0.8697999715805054,
+                "z": 1.63919997215271
+              }
+            }
+          },
+          "holding": null
+        }
+      }
+    ],
+    "remaining_steps": [
+      {
+        "step_id": "step_06",
+        "skill": "place",
+        "args": {
+          "object_id": "Mug|+01.46|+00.93|+01.09",
+          "target": "Sink|+01.54|+00.87|+01.64"
+        },
+        "preconditions": [
+          "robot_holding_object",
+          "target_is_receptacle"
+        ],
+        "expected_result": "马克杯被放置在水槽中",
+        "risk_level": "medium"
+      }
+    ],
+    "constraints": [
+      {
+        "predicate": "object_at_target",
+        "object_id": "Mug|+01.46|+00.93|+01.09",
+        "target": "Sink|+01.54|+00.87|+01.64"
+      }
+    ],
+    "historical_approvals": [
+      {
+        "task_id": "fee077f7",
+        "plan_sha256": "a3d32416589d560d44e2bebfccc41ad7703361d0a7a95383d37cd4d2a6c81c8f",
+        "mode": "human_confirmed",
+        "execution": {
+          "status": "FAILED",
+          "executed_steps": 6,
+          "preflight": {
+            "approved_sha256": "a3d32416589d560d44e2bebfccc41ad7703361d0a7a95383d37cd4d2a6c81c8f",
+            "observed_sha256": "a3d32416589d560d44e2bebfccc41ad7703361d0a7a95383d37cd4d2a6c81c8f",
+            "matches": true
+          }
+        }
+      }
+    ],
+    "failure": {
+      "step_id": "step_06",
+      "skill": "place",
+      "args": {
+        "object_id": "Mug|+01.46|+00.93|+01.09",
+        "target": "Sink|+01.54|+00.87|+01.64"
+      },
+      "error_type": "ai2thor_action_failed",
+      "error_message": "No valid positions to place object found"
+    },
+    "task_feedback": [],
+    "pending_feedback": false
+  },
+  "resume_summary": {
+    "verified_steps": 5,
+    "unverified_steps": 0,
+    "used_validated_suffix": false,
+    "requires_new_approval": true,
+    "historical_approvals": [
+      {
+        "task_id": "fee077f7",
+        "plan_sha256": "a3d32416589d560d44e2bebfccc41ad7703361d0a7a95383d37cd4d2a6c81c8f",
+        "mode": "human_confirmed",
+        "execution": {
+          "status": "FAILED",
+          "executed_steps": 6,
+          "preflight": {
+            "approved_sha256": "a3d32416589d560d44e2bebfccc41ad7703361d0a7a95383d37cd4d2a6c81c8f",
+            "observed_sha256": "a3d32416589d560d44e2bebfccc41ad7703361d0a7a95383d37cd4d2a6c81c8f",
+            "matches": true
+          }
+        }
+      }
+    ]
+  }
+}

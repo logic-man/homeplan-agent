@@ -1,0 +1,88 @@
+{
+  "task_graph": {
+    "goal": "将两颗鸡蛋在指定锅内煎熟，关闭全部炉灶并保持空手。",
+    "task_type": "interact",
+    "steps": [
+      {
+        "step_id": "step_03",
+        "skill": "navigate",
+        "args": {
+          "target": "Pan|-00.27|+01.04|+02.56"
+        },
+        "preconditions": [
+          "robot_hands_empty"
+        ],
+        "expected_result": "导航到锅的位置以进行抓取",
+        "risk_level": "low"
+      },
+      {
+        "step_id": "step_03_b",
+        "skill": "grasp",
+        "args": {
+          "object_id": "Pan|-00.27|+01.04|+02.56"
+        },
+        "preconditions": [
+          "robot_close_to_object",
+          "object_visible",
+          "object_reachable"
+        ],
+        "expected_result": "抓取空锅",
+        "risk_level": "medium"
+      },
+      {
+        "step_id": "step_03_c",
+        "skill": "navigate",
+        "args": {
+          "target": "StoveBurner|-03.48|+01.10|+00.23"
+        },
+        "preconditions": [
+          "robot_holding_object"
+        ],
+        "expected_result": "导航回指定炉灶位置",
+        "risk_level": "low"
+      },
+      {
+        "step_id": "step_03_d",
+        "skill": "place",
+        "args": {
+          "object_id": "Pan|-00.27|+01.04|+02.56",
+          "target_location": "StoveBurner|-03.48|+01.10|+00.23"
+        },
+        "preconditions": [
+          "robot_holding_object",
+          "robot_close_to_target"
+        ],
+        "expected_result": "将空锅放置在指定炉灶上",
+        "risk_level": "low"
+      }
+    ]
+  },
+  "validation_report": {
+    "backend": "pddl",
+    "success": false,
+    "status": "RETRY",
+    "errors": [
+      {
+        "type": "pddl_translation_error",
+        "step_id": "step_03_d",
+        "message": "Missing skill arguments: ['target']"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "abstraction_limit",
+        "message": "Navigation/visibility use a high-level macro-action abstraction; collision, continuous reachability and sensing outcomes require AI2-THOR execution."
+      },
+      {
+        "type": "unmodelled_policy",
+        "message": "human_proximity"
+      },
+      {
+        "type": "unmodelled_policy",
+        "message": "fragile_handling"
+      }
+    ],
+    "goal_checked": true,
+    "scene_id": "FloorPlan4"
+  }
+}

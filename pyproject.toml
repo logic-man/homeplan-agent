@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "homeplan-agent-mvp"
+version = "0.3.0"
+description = "纯高层居家机器人任务规划 Agent MVP - with Symbolic Executor & AI2-THOR Integration"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.0",
+    "python-dotenv>=1.0",
+    "PyYAML>=6.0",
+]
+license = {text = "MIT"}
+readme = "README.md"
+
+[project.optional-dependencies]
+pddl = ["unified-planning>=1.2,<2"]
+dev = [
+    "pytest>=7.0",
+    "ruff>=0.9",
+    "setuptools>=68.0",
+    "wheel",
+]
+ai2thor = [
+    "ai2thor",
+    "unified-planning>=1.2,<2",
+]
+llm = [
+    "openai>=1.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["homeplan_agent*"]
+
+[tool.setuptools.package-data]
+homeplan_agent = ["prompts/*.md", "data/*.json", "data/*.yaml", "pddl/*.pddl", "runtime/*.html", "runtime/studio_assets/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not ai2thor'"
+markers = [
+    "ai2thor: tests that require a running AI2-THOR environment",
+]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["F"]

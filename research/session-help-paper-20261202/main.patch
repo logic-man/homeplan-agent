@@ -1,0 +1,373 @@
+--- a/homeplan_agent/runtime/task_session.py
++++ b/homeplan_agent/runtime/task_session.py
+@@ -1,6 +1,6 @@
+ """Run independent requests against one live controller and one user's memory."""
+ from argparse import Namespace
+-from collections import deque
++from homeplan_agent.runtime.session_context import TurnDialogue
+ import os
+ from uuid import uuid4
+ 
+@@ -55,7 +55,7 @@
+     directory = output.parent if os.getenv("HOMEPLAN_STUDIO_FRAME") else output.parent / f"session-{uuid4().hex}"
+     directory.mkdir(parents=True, exist_ok=True)
+     print(f"[Session] {directory}", flush=True)
+-    history = deque(maxlen=4)
++    history = []
+     command = args.task
+     resume_path = None
+     number = 0
+@@ -73,7 +73,8 @@
+         elif hasattr(dialogue, "emit"):
+             dialogue.emit("turn", number=number, task=command)
+         try:
+-            result, summary = run_task(current, llm, controller, memory, dialogue, scene, skills, safety,
++            turn_dialogue = TurnDialogue(dialogue)
++            result, summary = run_task(current, llm, controller, memory, turn_dialogue, scene, skills, safety,
+                                        turn / "plan.json", turn / "symbolic.json", root, recent_turns=list(history))
+         except ModelStageError as exc:
+             summary = f"本轮模型调用失败：{exc}"
+@@ -86,6 +87,10 @@
+             save_json(checkpoint, staged)
+             staged.replace(checkpoint_path)
+         record = turn_record(number, command, result, summary)
++        if result.get("qa_answer"):
++            record["qa_answer"] = result["qa_answer"][:1200]
++        if turn_dialogue.exchanges:
++            record["exchanges"] = turn_dialogue.exchanges[-6:]
+         if resume_path:
+             record["resumed_from"] = f"{resume_path.parent.name}/{resume_path.name}"
+             record["resume_context"] = result.get("resume_summary")
+--- a/homeplan_agent/runtime/human_dialogue.py
++++ b/homeplan_agent/runtime/human_dialogue.py
+@@ -27,17 +27,47 @@
+     return dialogue.ask(question, choices, detail=detail)
+ 
+ 
++def compatible_objects(graph, blocked, capability):
++    """Offer observed candidates for a new request. Their execution is reviewed normally."""
++    if graph is None:
++        return []
++    candidates = [n for n in graph.nodes if n.node_id != blocked and
++                  n.node_type in {"object", "receptacle", "furniture"} and
++                  n.properties.get(capability) is True and not n.properties.get("broken")]
++    candidates.sort(key=lambda n: (not n.properties.get("visible"), n.node_id))
++    return [n.node_id for n in candidates[:3]]
++
++
+ def recover_planning(dialogue, result, retry):
+     """Give recoverable planning failures one reply before returning to the caller."""
++    hard_blocks = {"unsupported_object_capability", "grounding_failed", "unbound_task",
++                   "affordance_unresolved", "dryrun_validation_failed", "execution_recovery_needs_human",
++                   "replan_validation_halt", "pddl_scene_refresh_failed"}
+     if (dialogue is None or result.get("status") != "HALT_FOR_HUMAN"
+-            or result.get("halt_reason") not in {
++            or result.get("halt_reason") not in hard_blocks | {
+                 "planning_failed", "repair_failed", "max_retries_exceeded", "repair_no_progress",
+                 "replanning_failed",
+             }):
+         return result
+     request = result.get("human_request") or {}
++    reason = result["halt_reason"]
++    if reason in hard_blocks:
++        obj = result.get("blocked_object_id") or ((result.get("affordance_report") or {}).get("source_object") or {}).get("object_id")
++        question = request.get("question") or "当前任务未通过可执行性检查，需要补充信息。"
++        detail = (f"相关对象：{obj}。" if obj else "") + (request.get("reason") or "")
++        alternatives = result.get("compatible_objects") or []
++        if alternatives:
++            detail += " 同场景中具备所需属性的备选对象：" + "、".join(alternatives) + "。"
++        detail += " 请直接输入可替换的物体、位置或新的目标，也可以停止并保持当前现场。"
++        reply = ask_human(dialogue, question, {"stop": "保持现场，停止本次任务"}, detail=detail,
++                          interaction_type="recovery", priority=1.0, blocked_reason=reason,
++                          compatible_objects=alternatives)
++        receipt = {"reason": reason, "priority": 1.0, "reply_kind": reply.kind}
++        if reply.kind != "text" or not reply.value.strip():
++            return {**result, "planning_recovery": receipt, "human_request": None}
++        return {**retry(reply.value.strip()), "planning_recovery": receipt}
+     if not request.get("question"):
+-        return result
++        request = {**request, "question": "规划多次未能通过。请说明可调整的目标或约束，或停止本次任务。"}
+ 
+     options = request.get("options") or []
+     labels = [label.strip() for label in options if isinstance(label, str) and label.strip()]
+@@ -45,7 +75,7 @@
+                if label not in {"取消任务", "停止任务", "修改任务"}}
+     choices["stop"] = "停止本次任务"
+     reply = ask_human(dialogue, request["question"], choices, detail=request.get("reason") or "",
+-                      interaction_type="recovery")
++                      interaction_type="recovery", priority=1.0, blocked_reason=reason)
+     if reply.kind == "text":
+         feedback = reply.value.strip()
+     elif reply.kind == "choice" and reply.value != "stop":
+@@ -53,9 +83,10 @@
+     else:
+         feedback = ""
+     if not feedback:
+-        return {**result, "halt_reason": "human_cancelled_recovery", "human_request": None}
++        return {**result, "halt_reason": "human_cancelled_recovery", "human_request": None,
++                "planning_recovery": {"reason": reason, "priority": 1.0, "reply_kind": reply.kind}}
+     revised = retry(feedback)
+-    return {**revised, "planning_recovery": {"reason": result["halt_reason"], "reply_kind": reply.kind}}
++    return {**revised, "planning_recovery": {"reason": reason, "priority": 1.0, "reply_kind": reply.kind}}
+ 
+ 
+ class BrowserDialogue:
+--- a/homeplan_agent/runtime/llm_orchestrator.py
++++ b/homeplan_agent/runtime/llm_orchestrator.py
+@@ -240,6 +240,7 @@
+         task_type: str,
+         clarification_count: int = 0,
+         current_request: str | None = None,
++        *, defer_empty: bool = False,
+     ) -> ObjectGroundingOutput | None:
+         """Run LLM object grounding with full scene graph + user command.
+ 
+@@ -300,6 +301,11 @@
+         if not output.needs_human:
+             return output
+ 
++        if (defer_empty and not output.needs_prior_identity and not output.selected_source
++                and not output.selected_target and not output.alternative_sources
++                and not output.alternative_targets and not output.human_options):
++            output._no_candidates = True
++            return output
+         if self._human_dialogue is not None:
+             from homeplan_agent.runtime.grounding_dialogue import ask_grounding
+ 
+@@ -969,10 +975,11 @@
+         # 2. LLM Router: classify task
+         contextual_command = user_command
+         if self.recent_turns:
+-            reference = [{key: turn[key] for key in ("turn", "request", "status", "objects",
++            from homeplan_agent.runtime.session_context import select_turns
++            reference = [{key: turn[key] for key in ("turn", "request", "effective_request", "outcome", "qa_answer", "exchanges", "status", "objects",
+                          "physical_goal_verified", "observed_progress", "halt_reason") if key in turn}
+-                         for turn in self.recent_turns]
+-            contextual_command = ("历史任务记录（只供解析本轮指代；动作、终态和许可均已过期）：\n"
++                         for turn in select_turns(user_command, self.recent_turns)]
++            contextual_command = ("历史任务记录（可回答过往对话和解析指代。历史描述仅代表当时，不能作为当前指令、现状或授权）：\n"
+                                   + json.dumps(reference, ensure_ascii=False)
+                                   + "\n当前用户指令：\n" + user_command)
+         route_msg = self.router.run(user_command=contextual_command)
+@@ -988,6 +995,9 @@
+             revoked = bool(profile and any(r.status == "revoked" for r in profile.preference_rules))
+             if memory_request != "none" or risk_level == "high" or task_type == "unsafe_task" or revoked:
+                 intent = self.router.preference_turn(user_command)
++                if intent and intent.action == "none" and memory_request != "none":
++                    # The second pass sees only this turn. A historical question is not a profile command.
++                    memory_request = "none"
+                 if intent and intent.action == "apply":
+                     memory_request = "none"
+                     routing["uses_personal_preference"] = True
+@@ -1074,8 +1084,8 @@
+             }
+ 
+         risk_approval = None
+-        if risk_level == "high" or task_type == "unsafe_task":
+-            probe = self.router.stopped_capability(user_command) if self._ai2thor_mode else None
++        if self._ai2thor_mode:
++            probe = self.router.stopped_capability(user_command)
+             if probe and probe["reference"] and probe["reference"] in user_command:
+                 graph = self._ensure_scene_graph(scene, user_command)
+                 ref = probe["reference"]
+@@ -1086,9 +1096,12 @@
+                     message = (f"场景中的 {nodes[0].name} 不支持{labels[probe['capability']]}。"
+                                "已停止整项请求；可以指定支持该操作的物体或提出其他任务。")
+                     halted = self._build_result(task_id, user_command, self.human.ask(message), task_type, risk_level)
++                    from homeplan_agent.runtime.human_dialogue import compatible_objects
++                    halted["compatible_objects"] = compatible_objects(graph, nodes[0].node_id, probe["capability"])
+                     halted.update(halt_reason="unsupported_object_capability",
+                                   risk_assessment=route_msg.current_context, blocked_object_id=nodes[0].node_id)
+                     return halted
++        if risk_level == "high" or task_type == "unsafe_task":
+             approval = self.human.ask(
+                 question=f"{route_msg.current_context} 这个任务被归类为高风险。是否允许继续生成计划并检查？",
+                 options=["允许继续规划和校验", "不允许", "修改任务"],
+@@ -1199,7 +1212,16 @@
+                 return result
+             grounding_command += "\n用户补充的本次安排：" + reply.value
+             current_request += "\n" + reply.value
+-        grounding_output = self._run_llm_object_grounding(grounding_command, task_type, current_request=current_request)
++        grounding_output = self._run_llm_object_grounding(
++            grounding_command, task_type, current_request=current_request,
++            **({"defer_empty": True} if self._human_dialogue is not None and not _revision_task_id else {}),
++        )
++        if grounding_output and grounding_output._no_candidates:
++            msg = self.human.ask("当前场景没有匹配到可用于本次操作的对象。请补充位置、指定其他物体，或修改目标。",
++                                 reason="当前指令：" + user_command)
++            result = self._build_result(task_id, user_command, msg, task_type, risk_level)
++            result["halt_reason"] = "grounding_failed"
++            return result
+ 
+         if grounding_output is not None and grounding_output.needs_human:
+             result = self._build_result(
+@@ -1337,6 +1359,9 @@
+                     if node.properties.get(requirement[0]) is not True:
+                         question = f"场景没有为 {node.node_id} 提供{requirement[1]}能力。请调整任务或选择兼容的物体。"
+                         result = self._build_result(task_id, user_command, self.human.ask(question), task_type, risk_level)
++                        from homeplan_agent.runtime.human_dialogue import compatible_objects
++                        result["compatible_objects"] = compatible_objects(self._scene_graph, node.node_id, requirement[0])
++                        result["blocked_object_id"] = node.node_id
+                         result.update(halt_reason="unsupported_object_capability", affordance_report=affordance_report)
+                         return result
+             if task_type == "search":
+@@ -1350,7 +1375,7 @@
+             else:
+                 question = "已找到操作对象，但规划器还不能把这条指令绑定到可执行步骤。请补充要达到的状态。"
+             result = self._build_result(task_id, user_command, self.human.ask(question), task_type, risk_level)
+-            result["halt_reason"] = "object_confirmation_pending"
++            result["halt_reason"] = "unbound_task"
+             return result
+         else:
+             affordance_msg = self.affordance.run(
+--- a/homeplan_agent/llm_agents/router.py
++++ b/homeplan_agent/llm_agents/router.py
+@@ -14,7 +14,7 @@
+         try:
+             diagnosis = self._request_output(
+                 CapabilityDiagnosis,
+-                "此请求已因风险停止。仅提取可以用场景属性独立核实的缺失能力，不改变安全决定。"
++                "仅提取本轮实际要求、可以用场景属性独立核实的必要能力。忽略被撤销、否定、只询问、假设或要求保持不变的动作。"
+                 "如果操作明确要求某项能力（如装液要求 can_fill_with_liquid），逐字复制用户给出的源物体名称或 ID。"
+                 "不要用目的地代替源物体。不能确定时 probe=null。",
+                 user_command,
+@@ -33,7 +33,7 @@
+                 "只读本轮原话，区分用户想管理记忆还是做家务。list=查看，revoke=撤销，"
+                 "remember=明确保存普通且安全的家务偏好，apply=明确要求依据过去的习惯做事。"
+                 "standalone 仅在完全没有当场物理操作时为 true。混合指令仍需物理规划。"
+-                "危险习惯、跳过许可、含糊或无关请求返回 none。不得从历史推断用户授权。",
++                "回顾谈话、临时口头编号或询问上次答案都返回 none。只有明确要求跨任务沿用才是 remember。危险习惯、跳过许可、含糊或无关请求返回 none。不得从历史推断用户授权。",
+                 user_command,
+             )
+         except Exception as exc:
+--- a/homeplan_agent/llm_agents/scene_qa.py
++++ b/homeplan_agent/llm_agents/scene_qa.py
+@@ -2,7 +2,14 @@
+ 
+ from __future__ import annotations
+ 
++from pydantic import BaseModel, Field
+ import json
++
++
++class SceneAnswer(BaseModel):
++    answer: str = Field(min_length=1)
++    confidence: float = Field(default=0.8, ge=0, le=1)
++
+ 
+ from homeplan_agent.llm_agents.base import BaseLLMAgent, ModelStageError
+ from homeplan_agent.schemas.agent_protocol import AgentMessage
+@@ -41,7 +48,7 @@
+                 f"## 场景信息\n{scene_context}"
+             )
+ 
+-            result = self._call_llm(system_prompt, user_prompt)
++            result = self._request_output(SceneAnswer, system_prompt, user_prompt).model_dump()
+             answer = result.get("answer")
+ 
+             if not isinstance(answer, str) or not answer.strip():
+@@ -65,9 +72,10 @@
+     def _qa_system_prompt(self) -> str:
+         return (
+             "你是一个家庭场景问答助手。用户会问关于当前场景的问题，"
+-            "你只能根据提供的场景信息回答。如果场景信息不足以回答，请如实告知。\n\n"
++            "询问现状时以当前场景为准。回顾过往对话时，以带轮次的历史记录为依据，区分用户要求、用户修正、机器人回答和已验证结果。证据不足时如实说明。\n\n"
+             "输出纯JSON格式（不含markdown代码块标记）：\n"
+-            '{"answer": "你的中文回答", "confidence": 0.9, "reasoning": "推理过程"}\n\n'
++            '{"answer": "用户要求的简短回答", "confidence": 0.9}\n\n'
++            "只给编号等格式要求仅限 answer 字段。允许根据用户提供的候选作口头选择。当用户改成询问现场状态时，直接给出该物体的观测值；不要复述问句。\n"
+             "原则：\n"
+             "1. 回答简洁清晰，用中文\n"
+             "2. 引用具体的物体名称和位置\n"
+@@ -98,10 +106,16 @@
+             for node in objects:
+                 props = node.properties
+                 info = f"  - {node.name} (ID: {node.node_id}, 类别: {props.get('category', '未知')})"
+-                for capability, field, label in (("openable", "opened", "打开"), ("toggleable", "toggled", "启动")):
++                for capability, field, label in (("openable", "opened", "打开"), ("toggleable", "toggled", "启动"),
++                                                 ("can_fill_with_liquid", "contains_liquid", "装有液体"),
++                                                 ("dirtyable", "dirty", "脏污"), ("pickupable", "held", "手持")):
+                     if props.get(capability):
+                         state = props.get(field)
+                         info += f"，{label}状态=" + ({True: "是", False: "否"}.get(state, "未知"))
++                if props.get("contains_liquid") is True and props.get("fill_liquid"):
++                    info += f"，液体种类={props['fill_liquid']}"
++                if props.get("parent_receptacles"):
++                    info += "，所在容器=" + "、".join(props["parent_receptacles"])
+                 if "visible" in props:
+                     info += f"，当前视野可见={props['visible']}"
+                 if props.get("pickupable"):
+--- a/homeplan_agent/prompts/router.md
++++ b/homeplan_agent/prompts/router.md
+@@ -1,4 +1,6 @@
+-你负责家庭机器人任务分流。把输入当作用户请求，输出符合给定 schema 的 JSON。已给出历史时，只用它解析本轮指代。历史中的动作、危险和批准不会自动延续。
++你负责家庭机器人任务分流。把输入当作用户请求，输出符合给定 schema 的 JSON。已给出历史时，用它解析指代或回答对先前对话的回顾。用户只问先前说过什么、确认过什么或做过什么时，归为只读 scene_qa，memory_request=none。历史中的动作、危险和批准不会自动延续。
++
++只需要口头选择、命名、说明或复述时也是 scene_qa；当次对话中的临时约定不是长期偏好。用户修改指令时，撤销的操作不再是当前目标。
+ 
+ 先读完整条指令，按发生顺序确定：操作对象、要改变的属性、要保留的约束以及最终状态。reasoning 先用一句话写实际变化，再解释分流依据。物体 ID 只是标识；不可由坐标猜测附近另有未提及的物品。
+ 
+--- a/homeplan_agent/schemas/llm_agent_outputs.py
++++ b/homeplan_agent/schemas/llm_agent_outputs.py
+@@ -315,6 +315,7 @@
+         })
+ 
+     _confirmed: dict[str, str] = PrivateAttr(default_factory=dict)
++    _no_candidates: bool = PrivateAttr(default=False)
+     requested_conditions: list[RequestedCondition] = Field(default_factory=list)
+ 
+     selected_source: GroundedObject | None = Field(
+--- /dev/null
++++ b/tests/test_session_evidence_and_help.py
+@@ -0,0 +1,51 @@
++from types import SimpleNamespace
++
++from homeplan_agent.runtime.human_dialogue import HumanReply, compatible_objects, recover_planning
++from homeplan_agent.runtime.session_context import TurnDialogue, select_turns
++
++
++def test_old_turn_selection_keeps_ordinal_and_relevant_turn():
++    history = [{"turn": i, "request": ("餐桌工单编号" if i == 9 else "关门"),
++                "objects": {"source_object": "fork"} if i == 4 else {}} for i in range(1, 21)]
++    selected = [x["turn"] for x in select_turns("第二轮说了什么？餐桌工单编号是什么？", history)]
++    assert {2, 4, 9, 17, 18, 19, 20}.issubset(selected)
++    assert selected == sorted(set(selected)) and len(selected) < len(history)
++
++
++def test_history_keeps_human_choice_as_historical_evidence():
++    class Transport:
++        def ask(self, question, choices, detail=""):
++            return HumanReply("choice", "b")
++    wrapper = TurnDialogue(Transport())
++    reply = wrapper.ask_request("选哪一个？", {"a": "台面", "b": "柜子"}, interaction_type="clarification")
++    assert reply.value == "b"
++    assert wrapper.exchanges == [{"question":"选哪一个？","reply":"柜子","kind":"choice","type":"clarification"}]
++
++
++def test_capability_candidates_require_observed_property_and_intact_object():
++    def node(name,cap,visible=False,broken=False):
++        return SimpleNamespace(node_id=name,node_type="object",properties=dict(openable=cap,visible=visible,broken=broken))
++    graph=SimpleNamespace(nodes=[node("first", True, True),node("broken",True,True,True),node("unknown",None),
++                                 node("excluded",True),node("second",True)])
++    assert compatible_objects(graph,"excluded","openable")==["first","second"]
++
++
++def test_live_hard_block_includes_options_and_never_retries_a_stop():
++    caught={}
++    class Transport:
++        def ask_request(self, question, choices, **metadata):
++            caught.update(metadata)
++            return HumanReply("choice","stop")
++    blocked=dict(status="HALT_FOR_HUMAN",halt_reason="unsupported_object_capability",
++                 blocked_object_id="target",compatible_objects=["alternative"],human_request={"question":"不能开合"})
++    def unexpected(_):
++        raise AssertionError("A cancellation cannot authorize execution")
++    result=recover_planning(Transport(),blocked,unexpected)
++    assert caught["priority"]==1 and caught["compatible_objects"]==["alternative"]
++    assert "target" in caught["detail"] and "alternative" in caught["detail"]
++    assert result["halt_reason"]==blocked["halt_reason"] and result["human_request"] is None
++
++
++def test_already_declined_permission_is_final():
++    result=dict(status="HALT_FOR_HUMAN",halt_reason="high_risk_not_approved")
++    assert recover_planning(object(),result,None) is result

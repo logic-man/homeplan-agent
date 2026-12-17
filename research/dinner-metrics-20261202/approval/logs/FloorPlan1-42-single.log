@@ -1,0 +1,42 @@
+[LLM Orchestrator] Memory user context: meal_operator
+[LLM Orchestrator] task_id=c2306f82
+[LLM Orchestrator] Skill registry synced: {'registered': 14, 'updated': 0, 'total': 14}
+[Qwen API] model=qwen3.7-flash request_id=chatcmpl-e848575b-1230-918c-b7bf-f6ec2d1d63bf input_tokens=1000 output_tokens=203
+[LLM Router] task_type=interact risk_level=high confidence=0.9
+[Qwen API] model=qwen3.7-flash request_id=chatcmpl-d36cabce-5608-93c5-bebf-cea0889dc4fe input_tokens=247 output_tokens=11
+[Qwen API] model=qwen3.7-flash request_id=chatcmpl-80996846-19b1-9e06-ab58-ea2e78b1a4ce input_tokens=289 output_tokens=35
+[LLM Orchestrator] Scene graph obtained via: ai2thor_metadata (82 nodes)
+[MemoryUpdater] Scene memory (scene_graph_build) scene=home_01: new=80 updated=0 relations=168
+[LLM Orchestrator] User approved further planning; validation is still required.
+[LLM Orchestrator] Scene graph obtained via: ai2thor_metadata (82 nodes)
+[MemoryUpdater] Scene memory (scene_graph_build) scene=home_01: new=0 updated=80 relations=168
+[Qwen API] model=qwen3.7-flash request_id=chatcmpl-8c91b1d4-49c5-95fb-98d9-1d380f28f51c input_tokens=380 output_tokens=105
+[LLM Orchestrator] MemoryJudge: memory=True preference=False reason=这是一次具体的单次任务指令（'帮我准备一份晚餐'），未包含'以后/总是'等长期偏好关键词，也不涉及对特定物体或地点的持久性规则设定，因此不值得加入长期记忆或更新偏好。
+[LLM ObjectGrounder] Sending 82 nodes to LLM for object selection...
+[Qwen API] model=qwen3.7-flash request_id=chatcmpl-93279b6a-4100-9c91-bb8e-11865a6ddcc2 input_tokens=19272 output_tokens=1361
+[LLM ObjectGrounder] confidence=0.90 source=Egg_67211636(Clone)_random_copy_1 target=Plate_82b647b0(Clone)_random_copy_0 intermediate=['Fridge_e92350c6'] needs_human=False
+[Qwen API] model=qwen3.7-flash request_id=chatcmpl-cd6f2d3a-769f-9a00-bffb-f75299e60765 input_tokens=3326 output_tokens=833
+[LLM SceneInterpreter] confidence=0.75 relationships=2 constraints=3
+[LLM Orchestrator] Enriched grounding: skills=14 rules=5 mem=True interp=True
+[LLM Affordance] Using observed scene properties for grounded objects.
+[LLM Planner] Using grounded context with 14 candidates
+[Qwen API] model=qwen3.7-flash request_id=chatcmpl-845fad5d-160a-989a-af70-be7214873a73 input_tokens=8269 output_tokens=2000
+[Retry] attempt 1/3 failed: LLM API call failed: 模型输出达到 token 上限，响应不完整. Retrying in 1.0s...
+[Qwen API] model=qwen3.7-flash request_id=chatcmpl-b3dc9415-7b94-9306-8098-29a397901010 input_tokens=8269 output_tokens=685
+[LLM Planner] generated 4 steps, confidence=0.5
+[LLM Orchestrator] Running rule-based hard validation on LLM plan...
+[Rule Validator] status=RETRY errors=1
+[Rule Validator]   - pddl_translation_error: No PDDL model for skill 'ask_human'; human/unmodelled actions require intervention.
+[Qwen API] model=qwen3.7-flash request_id=chatcmpl-88cc2f6b-13d8-9d16-9214-254bdcce428e input_tokens=8444 output_tokens=378
+[LLM Verifier] status=HALT_FOR_HUMAN errors=2
+[Qwen API] model=qwen3.7-flash request_id=chatcmpl-c8742da3-6857-977a-8733-f9fabb8e7ab8 input_tokens=864 output_tokens=385
+[Planning] status=HALT_FOR_HUMAN
+[Final] task_type=interact
+[Final] risk_level=high
+[Final] halt_reason=verification_halt
+[Human] question: 任务计划存在根本性缺陷：当前技能库中缺少烹饪技能（如煮、煎），无法将生鸡蛋变为熟蛋。此外，原计划还遗漏了‘准备一碗苹果和西红柿’、‘倒一杯清水’以及‘关好炉灶’等关键步骤。请指示如何继续？
+[Human] options: ['取消任务并重新规划完整流程', '仅执行非烹饪部分（苹果、西红柿、水、关炉灶）', '忽略烹饪要求，只处理其他物品']
+[Human] reason: 任务计划存在根本性缺陷。首先，用户明确要求‘熟蛋’，但提供的技能库中没有烹饪相关技能（如 boil, fry, cook）。机器人无法通过现有技能将生鸡蛋变为熟鸡蛋。其次，即使忽略烹饪问题，直接抓取生鸡蛋也不符合‘熟蛋’的语义。最后，任务还涉及‘一碗苹果和西红柿’、‘一杯清水’和‘关好炉灶’，这些步骤在计划中完全缺失。由于涉及食物制备且关键技能缺失，属于需要人类介入重新规划或确认是否简化任务的情况，因此标记为 HALT_FOR_HUMAN。
+[Final] No skill sequence generated (HALT or FAILED).
+[Final] saved plan to /home/hongjie/workspace/planning_v2/homeplan_agent_mvp/research/dinner-metrics-20261202/approval/runs/FloorPlan1-42-single/side-single/plan.json
+[Meal] FloorPlan1:42 single ready=True {'two_cooked': False, 'two_cooked_in_pan': False, 'pan_on_selected_burner': False, 'two_cooked_on_same_plate': False, 'apple_in_table_bowl': False, 'apple_and_tomato_in_same_table_bowl': False, 'new_water_cup_on_counter': False, 'all_knobs_off': True, 'hands_empty': True}

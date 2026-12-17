@@ -1,0 +1,3596 @@
+{
+  "version": "2.0",
+  "robot_profile": null,
+  "skill_registry": {
+    "navigate": {
+      "skill": "navigate",
+      "description": "导航到指定的目标物体或位置",
+      "required_args": [
+        "target"
+      ],
+      "preconditions": [
+        "scene_loaded"
+      ],
+      "effects": [
+        "robot_at_target"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 1,
+      "last_used_at": "2026-12-02T09:20:37.260184+00:00",
+      "registered_at": "2026-12-02T09:20:17.616449+00:00"
+    },
+    "approach": {
+      "skill": "approach",
+      "description": "靠近指定物体，准备抓取",
+      "required_args": [
+        "object_id"
+      ],
+      "preconditions": [
+        "robot_near_object"
+      ],
+      "effects": [
+        "robot_close_to_object"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 1,
+      "last_used_at": "2026-12-02T09:20:37.260202+00:00",
+      "registered_at": "2026-12-02T09:20:17.616480+00:00"
+    },
+    "grasp": {
+      "skill": "grasp",
+      "description": "抓取指定物体",
+      "required_args": [
+        "object_id"
+      ],
+      "preconditions": [
+        "robot_close_to_object",
+        "object_visible",
+        "object_reachable",
+        "object_graspable"
+      ],
+      "effects": [
+        "robot_holding_object"
+      ],
+      "risk_level": "medium",
+      "version": "1.0",
+      "use_count": 0,
+      "last_used_at": "",
+      "registered_at": "2026-12-02T09:20:17.616504+00:00"
+    },
+    "place": {
+      "skill": "place",
+      "description": "将抓取的物体放到目标位置",
+      "required_args": [
+        "object_id",
+        "target"
+      ],
+      "preconditions": [
+        "robot_holding_object",
+        "target_is_receptacle"
+      ],
+      "effects": [
+        "object_at_target"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 0,
+      "last_used_at": "",
+      "registered_at": "2026-12-02T09:20:17.616524+00:00"
+    },
+    "inspect_object": {
+      "skill": "inspect_object",
+      "description": "检查物体的特定属性（如液体含量）",
+      "required_args": [
+        "object_id",
+        "attribute"
+      ],
+      "preconditions": [
+        "robot_close_to_object"
+      ],
+      "effects": [
+        "object_attribute_known"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 0,
+      "last_used_at": "",
+      "registered_at": "2026-12-02T09:20:17.616544+00:00"
+    },
+    "scan_area": {
+      "skill": "scan_area",
+      "description": "扫描当前区域寻找物体",
+      "required_args": [
+        "target"
+      ],
+      "preconditions": [
+        "robot_in_area"
+      ],
+      "effects": [
+        "area_scanned"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 0,
+      "last_used_at": "",
+      "registered_at": "2026-12-02T09:20:17.616563+00:00"
+    },
+    "detect_object": {
+      "skill": "detect_object",
+      "description": "在场景中检测指定物体",
+      "required_args": [
+        "object_id"
+      ],
+      "preconditions": [
+        "area_scanned"
+      ],
+      "effects": [
+        "object_detected"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 0,
+      "last_used_at": "",
+      "registered_at": "2026-12-02T09:20:17.616584+00:00"
+    },
+    "tidy": {
+      "skill": "tidy",
+      "description": "整理指定区域",
+      "required_args": [
+        "area"
+      ],
+      "preconditions": [
+        "robot_in_area"
+      ],
+      "effects": [
+        "area_tidied"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 0,
+      "last_used_at": "",
+      "registered_at": "2026-12-02T09:20:17.616605+00:00"
+    },
+    "open": {
+      "skill": "open",
+      "description": "打开指定物体（如冰箱门、柜门）",
+      "required_args": [
+        "object_id"
+      ],
+      "preconditions": [
+        "robot_close_to_object",
+        "object_openable"
+      ],
+      "effects": [
+        "object_opened"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 1,
+      "last_used_at": "2026-12-02T09:20:37.260215+00:00",
+      "registered_at": "2026-12-02T09:20:17.616625+00:00"
+    },
+    "close": {
+      "skill": "close",
+      "description": "关闭指定物体（如冰箱门、柜门）",
+      "required_args": [
+        "object_id"
+      ],
+      "preconditions": [
+        "robot_close_to_object",
+        "object_opened"
+      ],
+      "effects": [
+        "object_closed"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 0,
+      "last_used_at": "",
+      "registered_at": "2026-12-02T09:20:17.616646+00:00"
+    },
+    "ask_human": {
+      "skill": "ask_human",
+      "description": "暂停并向人类请求确认或帮助，当无法确定操作对象或执行失败需要人类决策时使用",
+      "required_args": [
+        "question"
+      ],
+      "preconditions": [],
+      "effects": [
+        "human_responded"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 0,
+      "last_used_at": "",
+      "registered_at": "2026-12-02T09:20:17.616668+00:00"
+    },
+    "clean_object": {
+      "skill": "clean_object",
+      "description": "清洁可清洁的物体，使其不再脏；使用 AI2-THOR 原生清洁动作。",
+      "required_args": [
+        "object_id"
+      ],
+      "preconditions": [
+        "robot_close_to_object",
+        "dirtyable"
+      ],
+      "effects": [
+        "object_clean"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 0,
+      "last_used_at": "",
+      "registered_at": "2026-12-02T09:20:17.616691+00:00"
+    },
+    "fill_with_water": {
+      "skill": "fill_with_water",
+      "description": "为可盛液且空的容器注入清水。",
+      "required_args": [
+        "object_id"
+      ],
+      "preconditions": [
+        "robot_close_to_object",
+        "can_fill_with_liquid"
+      ],
+      "effects": [
+        "object_filled_water"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 0,
+      "last_used_at": "",
+      "registered_at": "2026-12-02T09:20:17.616712+00:00"
+    },
+    "empty_liquid": {
+      "skill": "empty_liquid",
+      "description": "倒空可盛液容器内已有的液体。",
+      "required_args": [
+        "object_id"
+      ],
+      "preconditions": [
+        "robot_close_to_object",
+        "can_fill_with_liquid"
+      ],
+      "effects": [
+        "object_empty_liquid"
+      ],
+      "risk_level": "low",
+      "version": "1.0",
+      "use_count": 0,
+      "last_used_at": "",
+      "registered_at": "2026-12-02T09:20:17.616732+00:00"
+    }
+  },
+  "scenes": {
+    "home_01": {
+      "scene_id": "home_01",
+      "home_id": "home_01",
+      "rooms": {
+        "room_kitchen": {
+          "room_id": "room_kitchen",
+          "name": "厨房",
+          "room_type": "kitchen",
+          "privacy_level": "shared",
+          "contained_ids": [],
+          "last_observed_at": "2026-12-02T09:20:46.761722+00:00"
+        }
+      },
+      "objects": {
+        "Apple|+01.38|+01.04|+03.33": {
+          "object_id": "Apple|+01.38|+01.04|+03.33",
+          "name": "Apple_3ad1b0bb",
+          "object_type": "Apple",
+          "node_type": "object",
+          "state": {
+            "visible": true,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.761783+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Blinds|+01.74|+02.56|+02.31": {
+          "object_id": "Blinds|+01.74|+02.56|+02.31",
+          "name": "Blinds_a4514ec0",
+          "object_type": "Blinds",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.761867+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Bowl|-00.56|+00.83|+06.25": {
+          "object_id": "Bowl|-00.56|+00.83|+06.25",
+          "name": "Bowl_ae28ee1e",
+          "object_type": "Bowl",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "DiningTable|-00.16|+00.00|+06.47",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.761892+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Bread|+01.10|+01.05|+00.43": {
+          "object_id": "Bread|+01.10|+01.05|+00.43",
+          "name": "Bread_33971f41",
+          "object_type": "Bread",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.761918+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "ButterKnife|+01.21|+00.99|+01.36": {
+          "object_id": "ButterKnife|+01.21|+00.99|+01.36",
+          "name": "ButterKnife_f0cd89d4",
+          "object_type": "ButterKnife",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.761943+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+01.31|+02.46|+04.36": {
+          "object_id": "Cabinet|+01.31|+02.46|+04.36",
+          "name": "Cabinet_26d26ef3",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762020+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+00.25|+02.13|+00.43": {
+          "object_id": "Cabinet|+00.25|+02.13|+00.43",
+          "name": "Cabinet_9aae204e",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762090+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|-00.26|+02.13|+00.43": {
+          "object_id": "Cabinet|-00.26|+02.13|+00.43",
+          "name": "Cabinet_d2101169",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762159+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+01.05|+00.42|+02.94": {
+          "object_id": "Cabinet|+01.05|+00.42|+02.94",
+          "name": "Cabinet_8103886a",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Floor|+00.00|+00.00|+00.00",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762188+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+01.05|+00.42|+02.99": {
+          "object_id": "Cabinet|+01.05|+00.42|+02.99",
+          "name": "Cabinet_6136dd5c",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Floor|+00.00|+00.00|+00.00",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762217+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+01.32|+02.13|+01.53": {
+          "object_id": "Cabinet|+01.32|+02.13|+01.53",
+          "name": "Cabinet_df7c9e93",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762289+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|-00.17|+00.42|+00.74": {
+          "object_id": "Cabinet|-00.17|+00.42|+00.74",
+          "name": "Cabinet_43b9a6fc",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762362+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|-00.78|+00.42|+00.74": {
+          "object_id": "Cabinet|-00.78|+00.42|+00.74",
+          "name": "Cabinet_933ee705",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762434+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+01.27|+02.13|+00.43": {
+          "object_id": "Cabinet|+01.27|+02.13|+00.43",
+          "name": "Cabinet_aac1f73c",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762508+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+00.44|+00.42|+00.74": {
+          "object_id": "Cabinet|+00.44|+00.42|+00.74",
+          "name": "Cabinet_aeb7358a",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762581+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+01.32|+02.13|+04.89": {
+          "object_id": "Cabinet|+01.32|+02.13|+04.89",
+          "name": "Cabinet_40b03b21",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762653+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+01.32|+02.13|+03.10": {
+          "object_id": "Cabinet|+01.32|+02.13|+03.10",
+          "name": "Cabinet_304e8202",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762726+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+01.05|+00.42|+04.55": {
+          "object_id": "Cabinet|+01.05|+00.42|+04.55",
+          "name": "Cabinet_113811bf",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Floor|+00.00|+00.00|+00.00",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762761+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+01.05|+00.42|+01.71": {
+          "object_id": "Cabinet|+01.05|+00.42|+01.71",
+          "name": "Cabinet_a304f183",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Floor|+00.00|+00.00|+00.00",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762796+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+01.31|+02.46|+03.61": {
+          "object_id": "Cabinet|+01.31|+02.46|+03.61",
+          "name": "Cabinet_2d956084",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762871+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cabinet|+01.32|+02.13|+00.52": {
+          "object_id": "Cabinet|+01.32|+02.13|+00.52",
+          "name": "Cabinet_36a0fba4",
+          "object_type": "Cabinet",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762946+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Chair|+00.29|+00.00|+06.14": {
+          "object_id": "Chair|+00.29|+00.00|+06.14",
+          "name": "Chair_e96777b3",
+          "object_type": "Chair",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Floor|+00.00|+00.00|+00.00",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.762989+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "CoffeeMachine|+01.55|+00.98|+00.95": {
+          "object_id": "CoffeeMachine|+01.55|+00.98|+00.95",
+          "name": "CoffeeMachine_6c7f7924",
+          "object_type": "CoffeeMachine",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763027+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "CounterTop|+01.39|+01.03|+00.90": {
+          "object_id": "CounterTop|+01.39|+01.03|+00.90",
+          "name": "CounterTop_ddaa5d2b",
+          "object_type": "CounterTop",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763077+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "CounterTop|+01.39|+01.03|+04.72": {
+          "object_id": "CounterTop|+01.39|+01.03|+04.72",
+          "name": "CounterTop_98a72075",
+          "object_type": "CounterTop",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763160+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Cup|+01.18|+00.98|+03.39": {
+          "object_id": "Cup|+01.18|+00.98|+03.39",
+          "name": "Cup_f8856aa9",
+          "object_type": "Cup",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": true,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763211+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "DiningTable|-00.16|+00.00|+06.47": {
+          "object_id": "DiningTable|-00.16|+00.00|+06.47",
+          "name": "DiningTable_2bc5d74d",
+          "object_type": "DiningTable",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Floor|+00.00|+00.00|+00.00",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763264+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "DishSponge|+01.30|+00.90|+02.65": {
+          "object_id": "DishSponge|+01.30|+00.90|+02.65",
+          "name": "DishSponge_37d62791",
+          "object_type": "DishSponge",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763322+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Drawer|+00.12|+00.80|+00.52": {
+          "object_id": "Drawer|+00.12|+00.80|+00.52",
+          "name": "Drawer_e5ebea0b",
+          "object_type": "Drawer",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763406+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Drawer|-00.48|+00.80|+00.52": {
+          "object_id": "Drawer|-00.48|+00.80|+00.52",
+          "name": "Drawer_fd22257d",
+          "object_type": "Drawer",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763492+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Drawer|+00.74|+00.80|+00.52": {
+          "object_id": "Drawer|+00.74|+00.80|+00.52",
+          "name": "Drawer_e6bb80b8",
+          "object_type": "Drawer",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763578+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Drawer|+01.28|+00.81|+04.72": {
+          "object_id": "Drawer|+01.28|+00.81|+04.72",
+          "name": "Drawer_cb2496e2",
+          "object_type": "Drawer",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763664+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Drawer|+01.28|+00.80|+03.29": {
+          "object_id": "Drawer|+01.28|+00.80|+03.29",
+          "name": "Drawer_cced9397",
+          "object_type": "Drawer",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763753+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Egg|+01.97|+01.53|+05.73": {
+          "object_id": "Egg|+01.97|+01.53|+05.73",
+          "name": "Egg_ec1e9b77",
+          "object_type": "Egg",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "Cold"
+          },
+          "location": "Fridge|+02.04|+00.00|+05.63",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763816+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Faucet|+01.62|+00.99|+02.33": {
+          "object_id": "Faucet|+01.62|+00.99|+02.33",
+          "name": "Faucet_a975a00f",
+          "object_type": "Faucet",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763878+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Floor|+00.00|+00.00|+00.00": {
+          "object_id": "Floor|+00.00|+00.00|+00.00",
+          "name": "Floor_1c24371e",
+          "object_type": "Floor",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.763973+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Fork|+01.27|+00.98|+01.24": {
+          "object_id": "Fork|+01.27|+00.98|+01.24",
+          "name": "Fork_f185c57f",
+          "object_type": "Fork",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764028+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Fridge|+02.04|+00.00|+05.63": {
+          "object_id": "Fridge|+02.04|+00.00|+05.63",
+          "name": "Fridge_952a79c4",
+          "object_type": "Fridge",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Floor|+00.00|+00.00|+00.00",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764099+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "GarbageBag|-01.08|00.00|+00.43": {
+          "object_id": "GarbageBag|-01.08|00.00|+00.43",
+          "name": "GarbageBag_3336c09f",
+          "object_type": "GarbageBag",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Floor|+00.00|+00.00|+00.00",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764167+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "GarbageCan|+02.00|-00.04|+06.50": {
+          "object_id": "GarbageCan|+02.00|-00.04|+06.50",
+          "name": "GarbageCan_530b0146",
+          "object_type": "GarbageCan",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Floor|+00.00|+00.00|+00.00",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764237+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "HousePlant|-00.17|+00.83|+06.44": {
+          "object_id": "HousePlant|-00.17|+00.83|+06.44",
+          "name": "HousePlant_127bce30",
+          "object_type": "HousePlant",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "DiningTable|-00.16|+00.00|+06.47",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764302+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Kettle|+01.59|+00.99|+03.25": {
+          "object_id": "Kettle|+01.59|+00.99|+03.25",
+          "name": "Kettle_7137cd16",
+          "object_type": "Kettle",
+          "node_type": "object",
+          "state": {
+            "visible": true,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764363+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Knife|-00.45|+00.77|+00.48": {
+          "object_id": "Knife|-00.45|+00.77|+00.48",
+          "name": "Knife_09e33ecf",
+          "object_type": "Knife",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Drawer|-00.48|+00.80|+00.52",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764431+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Lettuce|+01.46|+00.96|+02.07": {
+          "object_id": "Lettuce|+01.46|+00.96|+02.07",
+          "name": "Lettuce_aede271c",
+          "object_type": "Lettuce",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764512+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "LightSwitch|-02.00|+01.55|+06.05": {
+          "object_id": "LightSwitch|-02.00|+01.55|+06.05",
+          "name": "LightSwitch_d39203d5",
+          "object_type": "LightSwitch",
+          "node_type": "furniture",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764609+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Microwave|+00.11|+00.98|+00.26": {
+          "object_id": "Microwave|+00.11|+00.98|+00.26",
+          "name": "Microwave_8647f0fb",
+          "object_type": "Microwave",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764672+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Mug|+01.48|+00.88|+02.61": {
+          "object_id": "Mug|+01.48|+00.88|+02.61",
+          "name": "Mug_9b823ea8",
+          "object_type": "Mug",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764753+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Pan|+01.31|+00.99|+04.30": {
+          "object_id": "Pan|+01.31|+00.99|+04.30",
+          "name": "Pan_8d634a5b",
+          "object_type": "Pan",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": true,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "StoveBurner|+01.32|+00.98|+04.29",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764838+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "PaperTowelRoll|-00.39|+01.09|+00.18": {
+          "object_id": "PaperTowelRoll|-00.39|+01.09|+00.18",
+          "name": "PaperTowelRoll_ac476f7e",
+          "object_type": "PaperTowelRoll",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764903+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "PepperShaker|+01.48|+00.98|+03.49": {
+          "object_id": "PepperShaker|+01.48|+00.98|+03.49",
+          "name": "PepperShaker_27e40ccd",
+          "object_type": "PepperShaker",
+          "node_type": "object",
+          "state": {
+            "visible": true,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.764973+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Plate|-00.23|+00.83|+06.06": {
+          "object_id": "Plate|-00.23|+00.83|+06.06",
+          "name": "Plate_a5f84881",
+          "object_type": "Plate",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "DiningTable|-00.16|+00.00|+06.47",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765048+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Pot|+00.73|+00.98|+00.38": {
+          "object_id": "Pot|+00.73|+00.98|+00.38",
+          "name": "Pot_6057e282",
+          "object_type": "Pot",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765114+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Potato|-00.73|+01.02|+00.61": {
+          "object_id": "Potato|-00.73|+01.02|+00.61",
+          "name": "Potato_fbcb3826",
+          "object_type": "Potato",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765184+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Safe|+02.05|+00.00|+07.05": {
+          "object_id": "Safe|+02.05|+00.00|+07.05",
+          "name": "Safe_e8464459",
+          "object_type": "Safe",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": true,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "Floor|+00.00|+00.00|+00.00",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765266+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "SaltShaker|+01.62|+00.98|+03.50": {
+          "object_id": "SaltShaker|+01.62|+00.98|+03.50",
+          "name": "SaltShaker_d596e3e7",
+          "object_type": "SaltShaker",
+          "node_type": "object",
+          "state": {
+            "visible": true,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765334+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Sink|+01.39|+01.01|+02.33": {
+          "object_id": "Sink|+01.39|+01.01|+02.33",
+          "name": "Sink_dfe4a220",
+          "object_type": "Sink",
+          "node_type": "furniture",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765438+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Sink|+01.39|+01.01|+02.33|SinkBasin": {
+          "object_id": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "name": "SinkBasin_7e7a0cc5",
+          "object_type": "SinkBasin",
+          "node_type": "receptacle",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765545+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "SoapBottle|+01.48|+00.98|+02.91": {
+          "object_id": "SoapBottle|+01.48|+00.98|+02.91",
+          "name": "SoapBottle_66a38a4b",
+          "object_type": "SoapBottle",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765619+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Spatula|+01.48|+00.99|+03.03": {
+          "object_id": "Spatula|+01.48|+00.99|+03.03",
+          "name": "Spatula_e6e26d43",
+          "object_type": "Spatula",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765690+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Spoon|+01.36|+00.98|+01.49": {
+          "object_id": "Spoon|+01.36|+00.98|+01.49",
+          "name": "Spoon_8d3b7c46",
+          "object_type": "Spoon",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765760+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "StoveBurner|+01.56|+00.98|+03.85": {
+          "object_id": "StoveBurner|+01.56|+00.98|+03.85",
+          "name": "StoveBurner_3bfc91fd",
+          "object_type": "StoveBurner",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765865+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "StoveBurner|+01.32|+00.98|+04.29": {
+          "object_id": "StoveBurner|+01.32|+00.98|+04.29",
+          "name": "StoveBurner_4f0eaa47",
+          "object_type": "StoveBurner",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.765982+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "StoveBurner|+01.32|+00.98|+03.85": {
+          "object_id": "StoveBurner|+01.32|+00.98|+03.85",
+          "name": "StoveBurner_5eb29b6c",
+          "object_type": "StoveBurner",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.766093+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "StoveBurner|+01.56|+00.98|+04.29": {
+          "object_id": "StoveBurner|+01.56|+00.98|+04.29",
+          "name": "StoveBurner_57d67bbc",
+          "object_type": "StoveBurner",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.766204+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "StoveKnob|+01.14|+00.93|+04.31": {
+          "object_id": "StoveKnob|+01.14|+00.93|+04.31",
+          "name": "StoveKnob_94817857",
+          "object_type": "StoveKnob",
+          "node_type": "furniture",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.766315+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "StoveKnob|+01.14|+00.93|+04.14": {
+          "object_id": "StoveKnob|+01.14|+00.93|+04.14",
+          "name": "StoveKnob_5a0c66eb",
+          "object_type": "StoveKnob",
+          "node_type": "furniture",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.766427+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "StoveKnob|+01.14|+00.93|+03.99": {
+          "object_id": "StoveKnob|+01.14|+00.93|+03.99",
+          "name": "StoveKnob_b71ce588",
+          "object_type": "StoveKnob",
+          "node_type": "furniture",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.766539+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "StoveKnob|+01.14|+00.93|+03.82": {
+          "object_id": "StoveKnob|+01.14|+00.93|+03.82",
+          "name": "StoveKnob_1ac32e9c",
+          "object_type": "StoveKnob",
+          "node_type": "furniture",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.766649+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Toaster|+01.47|+00.98|+04.71": {
+          "object_id": "Toaster|+01.47|+00.98|+04.71",
+          "name": "Toaster_31f96b7a",
+          "object_type": "Toaster",
+          "node_type": "receptacle",
+          "state": {
+            "visible": true,
+            "pickupable": false,
+            "receptacle": true,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+04.72",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.766730+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Tomato|+02.02|+01.55|+05.37": {
+          "object_id": "Tomato|+02.02|+01.55|+05.37",
+          "name": "Tomato_9935716a",
+          "object_type": "Tomato",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "Cold"
+          },
+          "location": "Fridge|+02.04|+00.00|+05.63",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.766823+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Vase|+01.60|+00.98|+01.50": {
+          "object_id": "Vase|+01.60|+00.98|+01.50",
+          "name": "Vase_57f31c46",
+          "object_type": "Vase",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.766898+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Vase|+01.60|+00.98|+01.71": {
+          "object_id": "Vase|+01.60|+00.98|+01.71",
+          "name": "Vase_332a3860",
+          "object_type": "Vase",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.766980+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Vase|+01.60|+00.98|+01.29": {
+          "object_id": "Vase|+01.60|+00.98|+01.29",
+          "name": "Vase_f410ed72",
+          "object_type": "Vase",
+          "node_type": "object",
+          "state": {
+            "visible": false,
+            "pickupable": true,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "CounterTop|+01.39|+01.03|+00.90",
+          "room_id": "",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.767060+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Window|+01.76|+02.01|+02.30": {
+          "object_id": "Window|+01.76|+02.01|+02.30",
+          "name": "Window_ef8c95a2",
+          "object_type": "Window",
+          "node_type": "furniture",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.767173+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        },
+        "Window|-02.07|+01.92|+03.63": {
+          "object_id": "Window|-02.07|+01.92|+03.63",
+          "name": "Window_eea7d3cd",
+          "object_type": "Window",
+          "node_type": "furniture",
+          "state": {
+            "visible": false,
+            "pickupable": false,
+            "receptacle": false,
+            "openable": false,
+            "contains_liquid": false,
+            "dirty": false,
+            "temperature": "RoomTemp"
+          },
+          "location": "",
+          "room_id": "room_kitchen",
+          "owner": "",
+          "last_observed_at": "2026-12-02T09:20:46.767290+00:00",
+          "observation_source": "action_end",
+          "observation_count": 4
+        }
+      },
+      "relations": [
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Apple|+01.38|+01.04|+03.33",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767321+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Apple|+01.38|+01.04|+03.33",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767340+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Blinds|+01.74|+02.56|+02.31",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767597+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Bowl|-00.56|+00.83|+06.25",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767614+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Bowl|-00.56|+00.83|+06.25",
+          "relation": "on",
+          "target": "DiningTable|-00.16|+00.00|+06.47",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767629+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Bread|+01.10|+01.05|+00.43",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767647+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Bread|+01.10|+01.05|+00.43",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767662+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "ButterKnife|+01.21|+00.99|+01.36",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767679+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "ButterKnife|+01.21|+00.99|+01.36",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767695+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+01.31|+02.46|+04.36",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767713+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+00.25|+02.13|+00.43",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767788+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|-00.26|+02.13|+00.43",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767808+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+01.05|+00.42|+02.94",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767827+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Cabinet|+01.05|+00.42|+02.94",
+          "relation": "inside",
+          "target": "Floor|+00.00|+00.00|+00.00",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767844+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+01.05|+00.42|+02.99",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767868+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Cabinet|+01.05|+00.42|+02.99",
+          "relation": "inside",
+          "target": "Floor|+00.00|+00.00|+00.00",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767885+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+01.32|+02.13|+01.53",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767907+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|-00.17|+00.42|+00.74",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767929+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|-00.78|+00.42|+00.74",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767952+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+01.27|+02.13|+00.43",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.767984+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+00.44|+00.42|+00.74",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768009+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+01.32|+02.13|+04.89",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768035+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+01.32|+02.13|+03.10",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768116+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+01.05|+00.42|+04.55",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768201+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Cabinet|+01.05|+00.42|+04.55",
+          "relation": "inside",
+          "target": "Floor|+00.00|+00.00|+00.00",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768222+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+01.05|+00.42|+01.71",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768250+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Cabinet|+01.05|+00.42|+01.71",
+          "relation": "inside",
+          "target": "Floor|+00.00|+00.00|+00.00",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768270+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+01.31|+02.46|+03.61",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768298+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cabinet|+01.32|+02.13|+00.52",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768387+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Chair|+00.29|+00.00|+06.14",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768416+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Chair|+00.29|+00.00|+06.14",
+          "relation": "inside",
+          "target": "Floor|+00.00|+00.00|+00.00",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768438+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "CoffeeMachine|+01.55|+00.98|+00.95",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768469+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CoffeeMachine|+01.55|+00.98|+00.95",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768489+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768521+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "inside",
+          "target": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768543+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Vase|+01.60|+00.98|+01.71",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768566+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Vase|+01.60|+00.98|+01.50",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768588+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Spoon|+01.36|+00.98|+01.49",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768612+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Vase|+01.60|+00.98|+01.29",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768636+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Fork|+01.27|+00.98|+01.24",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768661+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "ButterKnife|+01.21|+00.99|+01.36",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768687+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "CoffeeMachine|+01.55|+00.98|+00.95",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768714+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Bread|+01.10|+01.05|+00.43",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768741+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Pot|+00.73|+00.98|+00.38",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768769+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "SaltShaker|+01.62|+00.98|+03.50",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768798+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "PepperShaker|+01.48|+00.98|+03.49",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768827+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Kettle|+01.59|+00.99|+03.25",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768855+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Spatula|+01.48|+00.99|+03.03",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768898+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Cup|+01.18|+00.98|+03.39",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768877+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "SoapBottle|+01.48|+00.98|+02.91",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768919+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Apple|+01.38|+01.04|+03.33",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768942+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "PaperTowelRoll|-00.39|+01.09|+00.18",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768969+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Microwave|+00.11|+00.98|+00.26",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.768993+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+00.90",
+          "relation": "contains",
+          "target": "Potato|-00.73|+01.02|+00.61",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769017+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "CounterTop|+01.39|+01.03|+04.72",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769082+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "CounterTop|+01.39|+01.03|+04.72",
+          "relation": "contains",
+          "target": "Toaster|+01.47|+00.98|+04.71",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769101+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Cup|+01.18|+00.98|+03.39",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769205+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Cup|+01.18|+00.98|+03.39",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769224+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "DiningTable|-00.16|+00.00|+06.47",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769369+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "DiningTable|-00.16|+00.00|+06.47",
+          "relation": "inside",
+          "target": "Floor|+00.00|+00.00|+00.00",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769388+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "DiningTable|-00.16|+00.00|+06.47",
+          "relation": "contains",
+          "target": "Bowl|-00.56|+00.83|+06.25",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769408+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "DiningTable|-00.16|+00.00|+06.47",
+          "relation": "contains",
+          "target": "HousePlant|-00.17|+00.83|+06.44",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769427+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "DiningTable|-00.16|+00.00|+06.47",
+          "relation": "contains",
+          "target": "Plate|-00.23|+00.83|+06.06",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769447+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "DishSponge|+01.30|+00.90|+02.65",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769479+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "DishSponge|+01.30|+00.90|+02.65",
+          "relation": "inside",
+          "target": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769500+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Drawer|+00.12|+00.80|+00.52",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769528+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Drawer|-00.48|+00.80|+00.52",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769556+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Drawer|-00.48|+00.80|+00.52",
+          "relation": "contains",
+          "target": "Knife|-00.45|+00.77|+00.48",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769576+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Drawer|+00.74|+00.80|+00.52",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769606+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Drawer|+01.28|+00.81|+04.72",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769636+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Drawer|+01.28|+00.80|+03.29",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769666+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Egg|+01.97|+01.53|+05.73",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769697+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Egg|+01.97|+01.53|+05.73",
+          "relation": "inside",
+          "target": "Fridge|+02.04|+00.00|+05.63",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769717+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Faucet|+01.62|+00.99|+02.33",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769748+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Faucet|+01.62|+00.99|+02.33",
+          "relation": "inside",
+          "target": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769769+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Floor|+00.00|+00.00|+00.00",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769800+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Floor|+00.00|+00.00|+00.00",
+          "relation": "contains",
+          "target": "Cabinet|+01.05|+00.42|+04.55",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769822+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Floor|+00.00|+00.00|+00.00",
+          "relation": "contains",
+          "target": "Cabinet|+01.05|+00.42|+02.99",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769843+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Floor|+00.00|+00.00|+00.00",
+          "relation": "contains",
+          "target": "Cabinet|+01.05|+00.42|+02.94",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769866+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Floor|+00.00|+00.00|+00.00",
+          "relation": "contains",
+          "target": "Cabinet|+01.05|+00.42|+01.71",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769889+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Floor|+00.00|+00.00|+00.00",
+          "relation": "contains",
+          "target": "GarbageBag|-01.08|00.00|+00.43",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769913+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Floor|+00.00|+00.00|+00.00",
+          "relation": "contains",
+          "target": "Safe|+02.05|+00.00|+07.05",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769937+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Floor|+00.00|+00.00|+00.00",
+          "relation": "contains",
+          "target": "GarbageCan|+02.00|-00.04|+06.50",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769966+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Floor|+00.00|+00.00|+00.00",
+          "relation": "contains",
+          "target": "Fridge|+02.04|+00.00|+05.63",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.769992+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Floor|+00.00|+00.00|+00.00",
+          "relation": "contains",
+          "target": "DiningTable|-00.16|+00.00|+06.47",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770017+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Floor|+00.00|+00.00|+00.00",
+          "relation": "contains",
+          "target": "Chair|+00.29|+00.00|+06.14",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770043+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Fork|+01.27|+00.98|+01.24",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770077+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Fork|+01.27|+00.98|+01.24",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770100+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Fridge|+02.04|+00.00|+05.63",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770135+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Fridge|+02.04|+00.00|+05.63",
+          "relation": "inside",
+          "target": "Floor|+00.00|+00.00|+00.00",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770159+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Fridge|+02.04|+00.00|+05.63",
+          "relation": "contains",
+          "target": "Egg|+01.97|+01.53|+05.73",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770184+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Fridge|+02.04|+00.00|+05.63",
+          "relation": "contains",
+          "target": "Tomato|+02.02|+01.55|+05.37",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770208+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "GarbageBag|-01.08|00.00|+00.43",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770285+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "GarbageBag|-01.08|00.00|+00.43",
+          "relation": "inside",
+          "target": "Floor|+00.00|+00.00|+00.00",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770310+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "GarbageCan|+02.00|-00.04|+06.50",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770346+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "GarbageCan|+02.00|-00.04|+06.50",
+          "relation": "inside",
+          "target": "Floor|+00.00|+00.00|+00.00",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770371+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "HousePlant|-00.17|+00.83|+06.44",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770408+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "HousePlant|-00.17|+00.83|+06.44",
+          "relation": "on",
+          "target": "DiningTable|-00.16|+00.00|+06.47",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770433+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Kettle|+01.59|+00.99|+03.25",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770471+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Kettle|+01.59|+00.99|+03.25",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770495+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Knife|-00.45|+00.77|+00.48",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770658+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Knife|-00.45|+00.77|+00.48",
+          "relation": "inside",
+          "target": "Drawer|-00.48|+00.80|+00.52",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770684+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Lettuce|+01.46|+00.96|+02.07",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770721+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Lettuce|+01.46|+00.96|+02.07",
+          "relation": "inside",
+          "target": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770747+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "LightSwitch|-02.00|+01.55|+06.05",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770785+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Microwave|+00.11|+00.98|+00.26",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770824+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Microwave|+00.11|+00.98|+00.26",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770850+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Mug|+01.48|+00.88|+02.61",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770891+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Mug|+01.48|+00.88|+02.61",
+          "relation": "inside",
+          "target": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770918+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Pan|+01.31|+00.99|+04.30",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770958+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Pan|+01.31|+00.99|+04.30",
+          "relation": "inside",
+          "target": "StoveBurner|+01.32|+00.98|+04.29",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.770991+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "PaperTowelRoll|-00.39|+01.09|+00.18",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771160+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "PaperTowelRoll|-00.39|+01.09|+00.18",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771187+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "PepperShaker|+01.48|+00.98|+03.49",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771228+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "PepperShaker|+01.48|+00.98|+03.49",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771256+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Plate|-00.23|+00.83|+06.06",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771431+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Plate|-00.23|+00.83|+06.06",
+          "relation": "on",
+          "target": "DiningTable|-00.16|+00.00|+06.47",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771459+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Pot|+00.73|+00.98|+00.38",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771502+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Pot|+00.73|+00.98|+00.38",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771530+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Potato|-00.73|+01.02|+00.61",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771573+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Potato|-00.73|+01.02|+00.61",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771602+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Safe|+02.05|+00.00|+07.05",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771645+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Safe|+02.05|+00.00|+07.05",
+          "relation": "inside",
+          "target": "Floor|+00.00|+00.00|+00.00",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771674+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "SaltShaker|+01.62|+00.98|+03.50",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771721+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "SaltShaker|+01.62|+00.98|+03.50",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771750+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Sink|+01.39|+01.01|+02.33",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771930+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.771979+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "relation": "contains",
+          "target": "Faucet|+01.62|+00.99|+02.33",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772010+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "relation": "contains",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772040+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "relation": "contains",
+          "target": "Lettuce|+01.46|+00.96|+02.07",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772071+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "relation": "contains",
+          "target": "Mug|+01.48|+00.88|+02.61",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772101+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Sink|+01.39|+01.01|+02.33|SinkBasin",
+          "relation": "contains",
+          "target": "DishSponge|+01.30|+00.90|+02.65",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772133+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "SoapBottle|+01.48|+00.98|+02.91",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772182+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "SoapBottle|+01.48|+00.98|+02.91",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772214+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Spatula|+01.48|+00.99|+03.03",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772261+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Spatula|+01.48|+00.99|+03.03",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772292+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Spoon|+01.36|+00.98|+01.49",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772340+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Spoon|+01.36|+00.98|+01.49",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772371+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "StoveBurner|+01.56|+00.98|+03.85",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772421+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "StoveBurner|+01.32|+00.98|+04.29",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772563+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "StoveBurner|+01.32|+00.98|+04.29",
+          "relation": "contains",
+          "target": "Pan|+01.31|+00.99|+04.30",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772595+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "StoveBurner|+01.32|+00.98|+03.85",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772737+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "StoveBurner|+01.56|+00.98|+04.29",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.772882+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "StoveKnob|+01.14|+00.93|+04.31",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773032+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "StoveKnob|+01.14|+00.93|+04.14",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773083+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "StoveKnob|+01.14|+00.93|+03.99",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773136+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "StoveKnob|+01.14|+00.93|+03.82",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773189+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Toaster|+01.47|+00.98|+04.71",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773242+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Toaster|+01.47|+00.98|+04.71",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+04.72",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773275+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Tomato|+02.02|+01.55|+05.37",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773426+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Tomato|+02.02|+01.55|+05.37",
+          "relation": "inside",
+          "target": "Fridge|+02.04|+00.00|+05.63",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773459+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Vase|+01.60|+00.98|+01.50",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773512+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Vase|+01.60|+00.98|+01.50",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773546+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Vase|+01.60|+00.98|+01.71",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773601+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Vase|+01.60|+00.98|+01.71",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773635+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Vase|+01.60|+00.98|+01.29",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773690+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "Vase|+01.60|+00.98|+01.29",
+          "relation": "on",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773724+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Window|+01.76|+02.01|+02.30",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773780+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "room_kitchen",
+          "relation": "contains",
+          "target": "Window|-02.07|+01.92|+03.63",
+          "properties": {},
+          "updated_at": "2026-12-02T09:20:46.773836+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "Apple|+01.38|+01.04|+03.33",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.767449+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "Apple|+01.38|+01.04|+03.33",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 1.279797911643982
+          },
+          "updated_at": "2026-12-02T09:20:46.767515+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "graspable",
+          "target": "Apple|+01.38|+01.04|+03.33",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_pickupable_visible_heuristic"
+          },
+          "updated_at": "2026-12-02T09:20:46.767575+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "Cabinet|+01.31|+02.46|+04.36",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.767765+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "Cabinet|+01.32|+02.13|+04.89",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.768086+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "Cabinet|+01.32|+02.13|+03.10",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.768170+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "Cabinet|+01.31|+02.46|+03.61",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.768353+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "CounterTop|+01.39|+01.03|+00.90",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.769054+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "CounterTop|+01.39|+01.03|+04.72",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.769138+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "CounterTop|+01.39|+01.03|+04.72",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 1.0137474536895752
+          },
+          "updated_at": "2026-12-02T09:20:46.769176+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "Cup|+01.18|+00.98|+03.39",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.769261+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "Cup|+01.18|+00.98|+03.39",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 1.097419261932373
+          },
+          "updated_at": "2026-12-02T09:20:46.769301+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "graspable",
+          "target": "Cup|+01.18|+00.98|+03.39",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_pickupable_visible_heuristic"
+          },
+          "updated_at": "2026-12-02T09:20:46.769341+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "Fridge|+02.04|+00.00|+05.63",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.770246+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "Kettle|+01.59|+00.99|+03.25",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.770534+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "Kettle|+01.59|+00.99|+03.25",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 1.483944296836853
+          },
+          "updated_at": "2026-12-02T09:20:46.770575+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "graspable",
+          "target": "Kettle|+01.59|+00.99|+03.25",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_pickupable_visible_heuristic"
+          },
+          "updated_at": "2026-12-02T09:20:46.770617+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "Pan|+01.31|+00.99|+04.30",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.771030+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "Pan|+01.31|+00.99|+04.30",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 0.8190029859542847
+          },
+          "updated_at": "2026-12-02T09:20:46.771072+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "graspable",
+          "target": "Pan|+01.31|+00.99|+04.30",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_pickupable_visible_heuristic"
+          },
+          "updated_at": "2026-12-02T09:20:46.771115+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "PepperShaker|+01.48|+00.98|+03.49",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.771297+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "PepperShaker|+01.48|+00.98|+03.49",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 1.2483781576156616
+          },
+          "updated_at": "2026-12-02T09:20:46.771340+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "graspable",
+          "target": "PepperShaker|+01.48|+00.98|+03.49",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_pickupable_visible_heuristic"
+          },
+          "updated_at": "2026-12-02T09:20:46.771384+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "SaltShaker|+01.62|+00.98|+03.50",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.771794+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "SaltShaker|+01.62|+00.98|+03.50",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 1.352351188659668
+          },
+          "updated_at": "2026-12-02T09:20:46.771837+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "graspable",
+          "target": "SaltShaker|+01.62|+00.98|+03.50",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_pickupable_visible_heuristic"
+          },
+          "updated_at": "2026-12-02T09:20:46.771882+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "StoveBurner|+01.56|+00.98|+03.85",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.772464+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "StoveBurner|+01.56|+00.98|+03.85",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 1.1384952068328857
+          },
+          "updated_at": "2026-12-02T09:20:46.772510+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "StoveBurner|+01.32|+00.98|+04.29",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.772638+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "StoveBurner|+01.32|+00.98|+04.29",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 0.8231818079948425
+          },
+          "updated_at": "2026-12-02T09:20:46.772684+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "StoveBurner|+01.32|+00.98|+03.85",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.772783+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "StoveBurner|+01.32|+00.98|+03.85",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 0.9169118404388428
+          },
+          "updated_at": "2026-12-02T09:20:46.772829+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "StoveBurner|+01.56|+00.98|+04.29",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.772927+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "StoveBurner|+01.56|+00.98|+04.29",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 1.0639797449111938
+          },
+          "updated_at": "2026-12-02T09:20:46.772978+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "visible",
+          "target": "Toaster|+01.47|+00.98|+04.71",
+          "properties": {
+            "source": "ai2thor_visible"
+          },
+          "updated_at": "2026-12-02T09:20:46.773321+00:00",
+          "observation_source": "action_end"
+        },
+        {
+          "source": "robot_001",
+          "relation": "reachable",
+          "target": "Toaster|+01.47|+00.98|+04.71",
+          "properties": {
+            "confidence": 0.7,
+            "source": "ai2thor_visible_distance_heuristic",
+            "distance": 1.0822910070419312
+          },
+          "updated_at": "2026-12-02T09:20:46.773369+00:00",
+          "observation_source": "action_end"
+        }
+      ],
+      "last_updated": "2026-12-02T09:20:46.773891+00:00"
+    }
+  },
+  "users": {
+    "transfer": {
+      "user_id": "transfer",
+      "profile": {
+        "first_active_at": "2026-12-02T09:20:17.614828+00:00"
+      },
+      "preferences": [],
+      "preference_rules": [],
+      "successful_plans": [
+        {
+          "template_id": "tmpl_4a1ba868",
+          "user_id": "transfer",
+          "task_type": "interact",
+          "goal_description": "把 Fridge|+02.04|+00.00|+05.63 的门打开。",
+          "skill_sequence": [
+            "navigate",
+            "approach",
+            "open"
+          ],
+          "step_args_pattern": [],
+          "scene_pattern": {},
+          "scene_id": "home_01",
+          "success_count": 1,
+          "last_success_at": "2026-12-02T09:20:37.259953+00:00",
+          "average_confidence": 0.0
+        }
+      ],
+      "failure_experiences": [],
+      "human_feedback": [],
+      "memory_notes": [],
+      "last_active_at": "2026-12-02T09:20:37.289553+00:00"
+    }
+  },
+  "shared_preference_rules": [],
+  "evidence_events": [
+    {
+      "event_id": "judge_a006b437715f97d7",
+      "user_id": "transfer",
+      "task_id": "cd7b346b",
+      "kind": "dialogue",
+      "quote": "把 Fridge|+02.04|+00.00|+05.63 的门打开。",
+      "scope_hint": "",
+      "object_ref": {
+        "object_ids": [],
+        "category": "",
+        "owner": ""
+      },
+      "decision_type": "",
+      "preference_value": {},
+      "processed": true,
+      "created_at": "2026-12-02T09:20:20.589111+00:00"
+    },
+    {
+      "event_id": "judge_4f178521d4b2262b",
+      "user_id": "transfer",
+      "task_id": "cd7b346b",
+      "kind": "execution_result",
+      "quote": "任务完成: status=SUCCESS, 技能序列: navigate -> approach -> open, 执行成功=None",
+      "scope_hint": "",
+      "object_ref": {
+        "object_ids": [],
+        "category": "",
+        "owner": ""
+      },
+      "decision_type": "",
+      "preference_value": {},
+      "processed": true,
+      "created_at": "2026-12-02T09:20:38.383862+00:00"
+    }
+  ],
+  "last_updated": "2026-12-02T09:20:46.821166+00:00"
+}

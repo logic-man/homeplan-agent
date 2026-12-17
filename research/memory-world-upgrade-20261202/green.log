@@ -1,0 +1,252 @@
+............F........................................................... [ 35%]
+........................................................................ [ 70%]
+...........................FF..................F............             [100%]
+=================================== FAILURES ===================================
+____ test_serving_resume_uses_actual_feedback_and_memory_without_recooking _____
+
+tmp_path = PosixPath('/tmp/pytest-of-hongjie/pytest-18/test_serving_resume_uses_actua0')
+
+    def test_serving_resume_uses_actual_feedback_and_memory_without_recooking(tmp_path):
+        s = session(tmp_path)
+        s.resume(
+            {
+                "request_id": "active",
+                "description": "This time use counter",
+                "goal_revision": "counter",
+                "allow_goal_change": True,
+            }
+        )
+        assert s.mode == "counter"
+        s._serve.assert_called_once()
+        s._cook_and_continue.assert_not_called()
+>       s.bridge.record_feedback.assert_called_once_with(
+            "episode", "This time use counter", "current_task"
+        )
+
+tests/test_cooking_interaction_session.py:60: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/hongjie/.conda/envs/planning/lib/python3.10/unittest/mock.py:941: in assert_called_once_with
+    return self.assert_called_with(*args, **kwargs)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <Mock id='128716092366112'>
+args = ('episode', 'This time use counter', 'current_task'), kwargs = {}
+expected = call('episode', 'This time use counter', 'current_task')
+actual = call('episode', 'This time use counter', 'current_task', stage='serving')
+_error_message = <function NonCallableMock.assert_called_with.<locals>._error_message at 0x75110ca32050>
+cause = None
+
+    def assert_called_with(self, /, *args, **kwargs):
+        """assert that the last call was made with the specified arguments.
+    
+        Raises an AssertionError if the args and keyword args passed in are
+        different to the last call to the mock."""
+        if self.call_args is None:
+            expected = self._format_mock_call_signature(args, kwargs)
+            actual = 'not called.'
+            error_message = ('expected call not found.\nExpected: %s\nActual: %s'
+                    % (expected, actual))
+            raise AssertionError(error_message)
+    
+        def _error_message():
+            msg = self._format_mock_failure_message(args, kwargs)
+            return msg
+        expected = self._call_matcher(_Call((args, kwargs), two=True))
+        actual = self._call_matcher(self.call_args)
+        if actual != expected:
+            cause = expected if isinstance(expected, Exception) else None
+>           raise AssertionError(_error_message()) from cause
+E           AssertionError: expected call not found.
+E           Expected: mock('episode', 'This time use counter', 'current_task')
+E           Actual: mock('episode', 'This time use counter', 'current_task', stage='serving')
+
+/home/hongjie/.conda/envs/planning/lib/python3.10/unittest/mock.py:929: AssertionError
+___ test_planning_halt_offers_recovery_inside_the_same_task[repair_failed-1] ___
+
+tmp_path = PosixPath('/tmp/pytest-of-hongjie/pytest-18/test_planning_halt_offers_reco0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x751013b819c0>
+reason = 'repair_failed', reply_count = 1
+
+    @pytest.mark.parametrize("reason,reply_count", [("repair_failed", 1), ("high_risk_or_unsafe", 0)])
+    def test_planning_halt_offers_recovery_inside_the_same_task(tmp_path, monkeypatch, reason, reply_count):
+        from homeplan_agent.runtime import llm_orchestrator
+    
+        prompts, commands = [], []
+    
+        class Orchestrator:
+            def __init__(self, *_args, **_kwargs):
+                pass
+    
+            def run(self, user_command, *_args, **_kwargs):
+                commands.append(user_command)
+                return {"task_id": "trial", "user_command": user_command, "status": "HALT_FOR_HUMAN",
+                        "halt_reason": reason, "human_request": {"question": "请选一个杯子", "options": ["蓝色杯子"]}} if (
+                            len(commands) == 1) else {"task_id": "trial", "status": "SUCCESS"}
+    
+        def ask_request(question, choices, *, detail="", interaction_type, **_metadata):
+            prompts.append((question, interaction_type))
+            selected = next(key for key, label in choices.items() if label == "蓝色杯子")
+            return HumanReply("choice", selected)
+    
+        monkeypatch.setattr(llm_orchestrator, "LLMHomePlanOrchestrator", Orchestrator)
+>       result, _ = main._run_task(
+            Namespace(task="整理杯子", execute_symbolic=False, use_ai2thor=False, semantic_mapper_model=""),
+            None, None, None, SimpleNamespace(ask_request=ask_request), "", "", "",
+            tmp_path / "plan.json", tmp_path / "execution.json", Path("."), recent_turns=[])
+
+tests/test_selective_supervision.py:148: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+args = Namespace(task='整理杯子', execute_symbolic=False, use_ai2thor=False, semantic_mapper_model='')
+llm_client = None, ai2thor_controller = None, memory_manager = None
+dialogue = namespace(ask_request=<function test_planning_halt_offers_recovery_inside_the_same_task.<locals>.ask_request at 0x75101417c4c0>)
+scene_path = '', skills_path = '', safety_path = ''
+output_path = PosixPath('/tmp/pytest-of-hongjie/pytest-18/test_planning_halt_offers_reco0/plan.json')
+execution_output_path = PosixPath('/tmp/pytest-of-hongjie/pytest-18/test_planning_halt_offers_reco0/execution.json')
+project_root = PosixPath('.')
+
+    def _run_task(args, llm_client, ai2thor_controller, memory_manager, dialogue, scene_path,
+                  skills_path, safety_path, output_path, execution_output_path, project_root, *, recent_turns=None):
+        from homeplan_agent.runtime.human_dialogue import recover_planning
+        from homeplan_agent.runtime.io_utils import load_json
+        from homeplan_agent.runtime.llm_orchestrator import LLMHomePlanOrchestrator
+    
+        # ---- Run Orchestrator ----
+        orchestrator = LLMHomePlanOrchestrator(
+            llm_client,
+            ai2thor_controller=ai2thor_controller,
+            memory_manager=memory_manager,
+            semantic_mapper_model=args.semantic_mapper_model,
+            human_dialogue=dialogue,
+        )
+        orchestrator.recent_turns = recent_turns or []
+        if memory_manager is not None:
+            orchestrator.set_user(args.user_id)
+        resume_path = getattr(args, "resume_checkpoint", None)
+        checkpoint = load_json(resume_path) if resume_path else None
+        paths = {"scene_path": str(scene_path), "skills_path": str(skills_path), "safety_path": str(safety_path)}
+        if checkpoint:
+            result = {**checkpoint["task"], "status": "SUCCESS"}
+        else:
+            result = orchestrator.run(user_command=args.task, execute_symbolic=args.execute_symbolic, **paths)
+            result = recover_planning(dialogue, result, lambda feedback: orchestrator.run(
+                user_command=(result.get("user_command") or args.task)
+                + "\n用户对本次规划的补充（保留其余要求）：" + feedback,
+                execute_symbolic=args.execute_symbolic, _revision_task_id=result["task_id"], **paths,
+            ))
+    
+        validation = result.get("validation_report") or {}
+        validation = validation.get("rule_validation") or validation
+>       updater = orchestrator.memory_updater
+E       AttributeError: 'Orchestrator' object has no attribute 'memory_updater'
+
+homeplan_agent/main.py:337: AttributeError
+_ test_planning_halt_offers_recovery_inside_the_same_task[high_risk_or_unsafe-0] _
+
+tmp_path = PosixPath('/tmp/pytest-of-hongjie/pytest-18/test_planning_halt_offers_reco1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x751013ac7670>
+reason = 'high_risk_or_unsafe', reply_count = 0
+
+    @pytest.mark.parametrize("reason,reply_count", [("repair_failed", 1), ("high_risk_or_unsafe", 0)])
+    def test_planning_halt_offers_recovery_inside_the_same_task(tmp_path, monkeypatch, reason, reply_count):
+        from homeplan_agent.runtime import llm_orchestrator
+    
+        prompts, commands = [], []
+    
+        class Orchestrator:
+            def __init__(self, *_args, **_kwargs):
+                pass
+    
+            def run(self, user_command, *_args, **_kwargs):
+                commands.append(user_command)
+                return {"task_id": "trial", "user_command": user_command, "status": "HALT_FOR_HUMAN",
+                        "halt_reason": reason, "human_request": {"question": "请选一个杯子", "options": ["蓝色杯子"]}} if (
+                            len(commands) == 1) else {"task_id": "trial", "status": "SUCCESS"}
+    
+        def ask_request(question, choices, *, detail="", interaction_type, **_metadata):
+            prompts.append((question, interaction_type))
+            selected = next(key for key, label in choices.items() if label == "蓝色杯子")
+            return HumanReply("choice", selected)
+    
+        monkeypatch.setattr(llm_orchestrator, "LLMHomePlanOrchestrator", Orchestrator)
+>       result, _ = main._run_task(
+            Namespace(task="整理杯子", execute_symbolic=False, use_ai2thor=False, semantic_mapper_model=""),
+            None, None, None, SimpleNamespace(ask_request=ask_request), "", "", "",
+            tmp_path / "plan.json", tmp_path / "execution.json", Path("."), recent_turns=[])
+
+tests/test_selective_supervision.py:148: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+args = Namespace(task='整理杯子', execute_symbolic=False, use_ai2thor=False, semantic_mapper_model='')
+llm_client = None, ai2thor_controller = None, memory_manager = None
+dialogue = namespace(ask_request=<function test_planning_halt_offers_recovery_inside_the_same_task.<locals>.ask_request at 0x75101427ff40>)
+scene_path = '', skills_path = '', safety_path = ''
+output_path = PosixPath('/tmp/pytest-of-hongjie/pytest-18/test_planning_halt_offers_reco1/plan.json')
+execution_output_path = PosixPath('/tmp/pytest-of-hongjie/pytest-18/test_planning_halt_offers_reco1/execution.json')
+project_root = PosixPath('.')
+
+    def _run_task(args, llm_client, ai2thor_controller, memory_manager, dialogue, scene_path,
+                  skills_path, safety_path, output_path, execution_output_path, project_root, *, recent_turns=None):
+        from homeplan_agent.runtime.human_dialogue import recover_planning
+        from homeplan_agent.runtime.io_utils import load_json
+        from homeplan_agent.runtime.llm_orchestrator import LLMHomePlanOrchestrator
+    
+        # ---- Run Orchestrator ----
+        orchestrator = LLMHomePlanOrchestrator(
+            llm_client,
+            ai2thor_controller=ai2thor_controller,
+            memory_manager=memory_manager,
+            semantic_mapper_model=args.semantic_mapper_model,
+            human_dialogue=dialogue,
+        )
+        orchestrator.recent_turns = recent_turns or []
+        if memory_manager is not None:
+            orchestrator.set_user(args.user_id)
+        resume_path = getattr(args, "resume_checkpoint", None)
+        checkpoint = load_json(resume_path) if resume_path else None
+        paths = {"scene_path": str(scene_path), "skills_path": str(skills_path), "safety_path": str(safety_path)}
+        if checkpoint:
+            result = {**checkpoint["task"], "status": "SUCCESS"}
+        else:
+            result = orchestrator.run(user_command=args.task, execute_symbolic=args.execute_symbolic, **paths)
+            result = recover_planning(dialogue, result, lambda feedback: orchestrator.run(
+                user_command=(result.get("user_command") or args.task)
+                + "\n用户对本次规划的补充（保留其余要求）：" + feedback,
+                execute_symbolic=args.execute_symbolic, _revision_task_id=result["task_id"], **paths,
+            ))
+    
+        validation = result.get("validation_report") or {}
+        validation = validation.get("rule_validation") or validation
+>       updater = orchestrator.memory_updater
+E       AttributeError: 'Orchestrator' object has no attribute 'memory_updater'
+
+homeplan_agent/main.py:337: AttributeError
+_______________ test_studio_observes_worker_failure_after_finish _______________
+
+tmp_path = PosixPath('/tmp/pytest-of-hongjie/pytest-18/test_studio_observes_worker_fa0')
+
+    def test_studio_observes_worker_failure_after_finish(tmp_path):
+        studio = Studio()
+        studio.event({"kind": "finish", "message": "execution ended"})
+>       studio.collect(SimpleNamespace(stdout=StringIO(), wait=lambda: 1), tmp_path)
+E       AttributeError: 'Studio' object has no attribute 'collect'
+
+tests/test_task_outcomes.py:66: AttributeError
+=============================== warnings summary ===============================
+tests/test_cooking_pipeline.py: 18 warnings
+tests/test_pddl_validation.py: 78 warnings
+  /home/hongjie/.conda/envs/planning/lib/python3.10/site-packages/unified_planning/io/pddl_reader.py:911: PyparsingDeprecationWarning: 'parseString' deprecated - use 'parse_string'
+    vars_res = self._pp_parameters.parseString(vars_string)
+
+tests/test_cooking_pipeline.py: 89 warnings
+tests/test_pddl_validation.py: 364 warnings
+  /home/hongjie/.conda/envs/planning/lib/python3.10/site-packages/unified_planning/io/pddl_reader.py:498: PyparsingDeprecationWarning: 'parseString' deprecated - use 'parse_string'
+    vars_res = self._pp_parameters.parseString(vars_string)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cooking_interaction_session.py::test_serving_resume_uses_actual_feedback_and_memory_without_recooking
+FAILED tests/test_selective_supervision.py::test_planning_halt_offers_recovery_inside_the_same_task[repair_failed-1]
+FAILED tests/test_selective_supervision.py::test_planning_halt_offers_recovery_inside_the_same_task[high_risk_or_unsafe-0]
+FAILED tests/test_task_outcomes.py::test_studio_observes_worker_failure_after_finish
+4 failed, 200 passed, 1 deselected, 549 warnings in 18.58s

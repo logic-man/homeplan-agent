@@ -1,0 +1,7 @@
+(navigate o0089)
+(toggle-on o0089 o0085)
+(navigate o0072)
+(wait-until-cooked o0058 o0072 o0085)
+(wait-until-cooked o0057 o0072 o0085)
+(navigate o0089)
+(toggle-off o0089 o0085)

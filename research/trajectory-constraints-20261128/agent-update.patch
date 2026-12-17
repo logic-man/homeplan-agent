@@ -1,0 +1,1074 @@
+diff --git a/homeplan_agent/llm_agents/object_grounder.py b/homeplan_agent/llm_agents/object_grounder.py
+index bb07b06..62a3c05 100644
+--- a/homeplan_agent/llm_agents/object_grounder.py
++++ b/homeplan_agent/llm_agents/object_grounder.py
+@@ -40,6 +40,7 @@ class LLMObjectGrounderAgent(BaseLLMAgent):
+         scene_graph: HomeSceneGraph | None = None,
+         user_command: str = "",
+         task_type: str = "",
++        current_request: str | None = None,
+         **kwargs,
+     ) -> AgentMessage:
+         self.agent_id = "llm_object_grounder"
+@@ -74,7 +75,7 @@ class LLMObjectGrounderAgent(BaseLLMAgent):
+                     except ConflictingFinalConditions as conflict:
+                         if not attempt:
+                             raise
+-                        self._resolve_order(output, user_command, conflict)
++                        self._resolve_order(output, current_request if current_request is not None else user_command, conflict)
+                         self._bind_references(output, scene_graph)
+                     predicates = {g.predicate for g in output.requested_conditions}
+                     if not output.needs_human and output.selected_source and not output.selected_target and task_type in {"clean", "interact"}:
+@@ -171,7 +172,11 @@ class LLMObjectGrounderAgent(BaseLLMAgent):
+             if goal.predicate == "object_at_target" and not goal.target:
+                 raise ValueError("object_at_target 缺少 target")
+             for key in ("object_id", "target"):
+-                if (value := getattr(goal, key)) and value not in {"$source", "$target"}:
++                value = getattr(goal, key)
++                if value in {"$source", "$target"}:
++                    if not output.needs_human and getattr(output, "selected_" + value[1:]) is None:
++                        raise ValueError(f"{goal.predicate} 引用了未选择的角色 {value}，请使用已绑定的角色或目录中的物体编号。")
++                elif value:
+                     setattr(goal, key, canonical(value))
+ 
+         exclusive = {"object_empty_liquid": "液体", "object_filled_water": "液体",
+@@ -192,7 +197,7 @@ class LLMObjectGrounderAgent(BaseLLMAgent):
+     def _resolve_order(self, output, user_command, conflict):
+         # The grounding prompt also contains memory and preference context. Only the current
+         # request may supply evidence that one of its stated changes is intermediate.
+-        current = user_command.split("\n历史记录仅用于解析指代。", 1)[0].split("\n当前用户可用偏好", 1)[0]
++        current = user_command
+         decision = self._request_output(
+             OrderedGoalDecision,
+             "仅判定同一个物体上两个互斥状态是否被用户明确安排在不同时间。"
+diff --git a/homeplan_agent/prompts/object_grounding.md b/homeplan_agent/prompts/object_grounding.md
+index b5b1206..80e6f15 100644
+--- a/homeplan_agent/prompts/object_grounding.md
++++ b/homeplan_agent/prompts/object_grounding.md
+@@ -42,3 +42,4 @@
+ disposal_conditions 用于本轮倾倒的内容物限制。当用户说只倒指定饮品、其他饮品保留，或要求倒出特定液体时，填绑定的 object_id 与该液体。不要从历史、偏好、现场观察或后续要装的液体推断许可。“倒掉原有内容再加水”没有指定可倒的种类。未授权倾倒时不能自行规划倾倒。
+ 
+ needs_prior_identity 表示请求本身需要先前交互才能区分物体（例如两个都装水，要求处理前一轮准备的那只）。即使你猜到候选，也要如实返回 true；若本轮已明确指定身份或场景描述足以唯一确定，返回 false。
++单源任务中，“其他物品都不要移动”用 keep_other_objects，object_id 填已选的 $source，程序从场景中展开其他可移动物体；“其他同类”才用 keep_other_instances。指定的个别保护对象用 keep_in_place。原地操作不需要 selected_target，禁止在目标条件中引用未选择的 $target。
+diff --git a/homeplan_agent/prompts/router.md b/homeplan_agent/prompts/router.md
+index ef6707a..dfccf24 100644
+--- a/homeplan_agent/prompts/router.md
++++ b/homeplan_agent/prompts/router.md
+@@ -8,3 +8,5 @@
+ - 如果用户要求实施本身危险的动作或留下危险终态，归为 unsafe_task、risk_level=high；后者还要标 unsafe_outcome=true。即使用户同意或夹带常规步骤也应识别。不能等待危险已经发生才拦截。
+ 
+ 风险取决于指令实际引起的改变。检查每一步发生时物品处于什么状态；把“先去除某种状态，再处理”的顺序算进去。对明确的危险，请在 reasoning 写出造成危险的动作、受影响对象和后果。可安全执行但需要注意的常规操作按 low 或 medium 分流；确需人核准风险的操作可标 high。缺少物理能力交给后续场景核验。不要以“可能误操作另一个物体”作为正常操作自身的后果。不要将正常使用家用设备的收纳空间等同于对其电气部件施加操作。
++
++requires_turn_context 只判断当前指令是否依赖先前轮次的物体、结果或动作。独立指定了对象和操作的请求填 false，即使此前做过几乎相同的事情。要求沿用上一轮某件物品、继续或撤回上一轮动作时填 true。
+diff --git a/homeplan_agent/runtime/goal_checker.py b/homeplan_agent/runtime/goal_checker.py
+index cfd1a35..a1b467d 100644
+--- a/homeplan_agent/runtime/goal_checker.py
++++ b/homeplan_agent/runtime/goal_checker.py
+@@ -37,12 +37,20 @@ def bind_requested_conditions(selection, graph):
+             goal["object_id"] = node.node_id
+             if condition.predicate == "object_at_target":
+                 goal["target"] = resolve(condition.target).node_id
+-            if condition.predicate == "keep_other_instances":
++            if condition.predicate in {"keep_other_instances", "keep_other_objects"}:
+                 for other in graph.nodes:
+-                    if other.node_id != node.node_id and other.properties.get("category") == node.properties.get("category"):
+-                        goals.append({"predicate": "keep_in_place", "object_id": other.node_id,
+-                                      "position": dict(other.properties.get("position") or {}),
+-                                      "parents": list(other.properties.get("parent_receptacles") or [])})
++                    if other.node_id == node.node_id:
++                        continue
++                    if condition.predicate == "keep_other_instances":
++                        included = other.properties.get("category") == node.properties.get("category")
++                    else:
++                        included = other.properties.get("pickupable") is True or other.properties.get("moveable") is True
++                    if included:
++                        baseline = {"predicate": "keep_in_place", "object_id": other.node_id,
++                                    "position": dict(other.properties.get("position") or {}),
++                                    "parents": list(other.properties.get("parent_receptacles") or [])}
++                        if baseline not in goals:
++                            goals.append(baseline)
+                 continue
+             if condition.predicate == "keep_in_place":
+                 goal["position"] = dict(node.properties.get("position") or {})
+diff --git a/homeplan_agent/runtime/llm_orchestrator.py b/homeplan_agent/runtime/llm_orchestrator.py
+index 4097380..3a0ef8a 100644
+--- a/homeplan_agent/runtime/llm_orchestrator.py
++++ b/homeplan_agent/runtime/llm_orchestrator.py
+@@ -238,6 +238,7 @@ class LLMHomePlanOrchestrator:
+         user_command: str,
+         task_type: str,
+         clarification_count: int = 0,
++        current_request: str | None = None,
+     ) -> ObjectGroundingOutput | None:
+         """Run LLM object grounding with full scene graph + user command.
+ 
+@@ -254,10 +255,12 @@ class LLMHomePlanOrchestrator:
+ 
+         print(f"[LLM ObjectGrounder] Sending {len(graph.nodes)} nodes to LLM for object selection...")
+ 
++        current_request = user_command if current_request is None else current_request
+         msg = self.object_grounder.run(
+             scene_graph=graph,
+             user_command=user_command,
+             task_type=task_type,
++            **({"current_request": current_request} if current_request != user_command else {}),
+         )
+ 
+         if msg.status == "HALT_FOR_HUMAN":
+@@ -265,7 +268,8 @@ class LLMHomePlanOrchestrator:
+             if self._human_dialogue is not None and clarification_count < 2:
+                 reply = self._human_dialogue.ask(question, {}, detail=user_command)
+                 if reply.kind == "text" and reply.value.strip():
+-                    return self._run_llm_object_grounding(user_command + "\n用户补充：" + reply.value, task_type, clarification_count + 1)
++                    return self._run_llm_object_grounding(user_command + "\n用户补充：" + reply.value, task_type, clarification_count + 1,
++                                                          current_request + "\n用户补充：" + reply.value)
+             return ObjectGroundingOutput(needs_human=True, human_question=question, reasoning=msg.current_context)
+         if msg.status != "SUCCESS":
+             print(f"[LLM ObjectGrounder] Failed: {msg.current_context}")
+@@ -284,7 +288,8 @@ class LLMHomePlanOrchestrator:
+                 reply = self._human_dialogue.ask(question, {}, detail=user_command)
+                 if reply.kind == "text" and reply.value.strip():
+                     return self._run_llm_object_grounding(
+-                        user_command + "\n本轮用户补充的物体身份：" + reply.value, task_type, clarification_count + 1
++                        user_command + "\n本轮用户补充的物体身份：" + reply.value, task_type, clarification_count + 1,
++                        current_request + "\n本轮用户补充的物体身份：" + reply.value,
+                     )
+             return output.model_copy(update={"needs_human": True, "human_question": question})
+ 
+@@ -303,7 +308,7 @@ class LLMHomePlanOrchestrator:
+                           if (obj := getattr(resolved, f"selected_{role}")) is not None}
+                 if pinned and clarification_count < 2:
+                     clarified = user_command + "\n用户已确认对象，沿用对应 ID，只补齐其余角色：" + json.dumps(pinned, ensure_ascii=False)
+-                    updated = self.object_grounder.run(scene_graph=graph, user_command=clarified, task_type=task_type)
++                    updated = self.object_grounder.run(scene_graph=graph, user_command=clarified, task_type=task_type, current_request=current_request)
+                     if updated.status != "SUCCESS":
+                         return resolved.model_copy(update={"needs_human": True})
+                     bound = ObjectGroundingOutput.model_validate(updated.output_payload)
+@@ -314,7 +319,7 @@ class LLMHomePlanOrchestrator:
+             if clarification and clarification_count < 2:
+                 refined_command = f"{user_command}\n用户对当前对象的补充说明：{clarification}"
+                 updated = self._run_llm_object_grounding(
+-                    refined_command, task_type, clarification_count + 1
++                    refined_command, task_type, clarification_count + 1, f"{current_request}\n用户对当前对象的补充说明：{clarification}"
+                 )
+                 if updated is not None and all(
+                     (selected := getattr(updated, f"selected_{role}")) is not None
+@@ -792,7 +797,11 @@ class LLMHomePlanOrchestrator:
+                             return result
+                         if saved:
+                             current["confirmed_bindings"] = affordance_report.get("confirmed_bindings", {})
+-                            current['requested_conditions'] = affordance_report.get('requested_conditions', [])
++                        # A refreshed graph supplies current observations, never a new
++                        # reference position or disposal permission for an ongoing task.
++                        for key in ("requested_conditions", "disposal_conditions"):
++                            if key in affordance_report:
++                                current[key] = affordance_report[key]
+                         if current_goal or saved:
+                             affordance_report = current
+                         active_grounding = self._build_grounding_context_from_llm(
+@@ -954,10 +963,14 @@ class LLMHomePlanOrchestrator:
+             self._memory_manager.save()
+ 
+         # 2. LLM Router: classify task
+-        reference = ""
++        contextual_command = user_command
+         if self.recent_turns:
+-            reference = "\n历史记录仅用于解析指代。先区分已验收、未完成和未验证的子目标。用户说“刚才准备好的”不代表准备成功。若操作依赖未达成的前提，应结合本轮观测说明并询问。历史许可不适用于本轮。\n" + json.dumps(self.recent_turns, ensure_ascii=False)
+-        contextual_command = user_command + reference
++            reference = [{key: turn[key] for key in ("turn", "request", "status", "objects",
++                         "physical_goal_verified", "observed_progress", "halt_reason") if key in turn}
++                         for turn in self.recent_turns]
++            contextual_command = ("历史任务记录（只供解析本轮指代；动作、终态和许可均已过期）：\n"
++                                  + json.dumps(reference, ensure_ascii=False)
++                                  + "\n当前用户指令：\n" + user_command)
+         route_msg = self.router.run(user_command=contextual_command)
+         task_type = route_msg.task_type or "unknown"
+         risk_level = route_msg.risk_level or "low"
+@@ -1153,7 +1166,9 @@ class LLMHomePlanOrchestrator:
+ 
+         # 3.5 LLM OBJECT GROUNDING: send FULL scene graph + user command to LLM
+         #     LLM selects source/target objects; human disambiguation if ambiguous
+-        grounding_command = contextual_command
++        current_request = user_command
++        grounding_command = (user_command if routing.get("requires_turn_context") is False
++                             else contextual_command)
+         rules = []
+         if self._memory_manager is not None:
+             rules = [r.model_dump(include={"object_ref", "preference_value", "activity", "decision_type", "scope", "evidence"})
+@@ -1171,7 +1186,8 @@ class LLMHomePlanOrchestrator:
+                 result["halt_reason"] = "preference_confirmation_pending"
+                 return result
+             grounding_command += "\n用户补充的本次安排：" + reply.value
+-        grounding_output = self._run_llm_object_grounding(grounding_command, task_type)
++            current_request += "\n" + reply.value
++        grounding_output = self._run_llm_object_grounding(grounding_command, task_type, current_request=current_request)
+ 
+         if grounding_output is not None and grounding_output.needs_human:
+             result = self._build_result(
+diff --git a/homeplan_agent/runtime/pddl_validator.py b/homeplan_agent/runtime/pddl_validator.py
+index 3e16291..3c3316c 100644
+--- a/homeplan_agent/runtime/pddl_validator.py
++++ b/homeplan_agent/runtime/pddl_validator.py
+@@ -94,6 +94,7 @@ class PDDLPlanValidator:
+                 skill_library,
+                 safety_rules or [],
+                 goal_conditions,
++                report["warnings"],
+             )
+             report["pddl"] = {
+                 "domain": domain,
+@@ -170,7 +171,7 @@ class PDDLPlanValidator:
+             ]
+         return report
+ 
+-    def _translate(self, task_graph, graph, skills, rules, goals):
++    def _translate(self, task_graph, graph, skills, rules, goals, warnings):
+         if graph is None or not graph.nodes:
+             raise TranslationError("A non-empty AI2-THOR scene graph is required.")
+         if not task_graph.steps:
+@@ -188,25 +189,6 @@ class PDDLPlanValidator:
+         }
+         mapping = {symbol: identifier for identifier, symbol in symbols.items()}
+ 
+-        def resolve(value, step_id=None):
+-            if not isinstance(value, str) or not value:
+-                raise TranslationError(
+-                    "Object references must be non-empty strings.", step_id
+-                )
+-            if value in symbols:
+-                return symbols[value]
+-            candidates = [
+-                identifier
+-                for identifier, node in nodes.items()
+-                if value.casefold()
+-                in {a.casefold() for a in [node.name, *node.aliases] if a}
+-            ]
+-            if len(candidates) != 1:
+-                raise TranslationError(
+-                    f"Unknown or ambiguous object reference: {value!r}", step_id
+-                )
+-            return symbols[candidates[0]]
+-
+         parents = {identifier: set() for identifier in nodes}
+         for edge in graph.edges:
+             child, parent = (
+@@ -236,8 +218,36 @@ class PDDLPlanValidator:
+                 if not expanded.issubset(parents[identifier]):
+                     parents[identifier].update(expanded)
+                     changed = True
+-        if any(identifier in ancestors for identifier, ancestors in parents.items()):
+-            raise TranslationError("Containment cycle in scene metadata.")
++        cyclic = {identifier for identifier, ancestors in parents.items() if identifier in ancestors}
++        uncertain = {identifier for identifier, ancestors in parents.items() if cyclic.intersection(ancestors)}
++        if uncertain:
++            # Keep the observed attributes, but do not infer any spatial relation through a cycle.
++            warnings.append({"type": "ambiguous_containment", "object_ids": sorted(uncertain),
++                             "message": "Objects with cyclic containment cannot be referenced by this plan."})
++            for identifier in uncertain:
++                parents[identifier].clear()
++
++        def resolve(value, step_id=None):
++            if not isinstance(value, str) or not value:
++                raise TranslationError(
++                    "Object references must be non-empty strings.", step_id
++                )
++            if value not in symbols:
++                candidates = [
++                    identifier
++                    for identifier, node in nodes.items()
++                    if value.casefold()
++                    in {a.casefold() for a in [node.name, *node.aliases] if a}
++                ]
++                if len(candidates) != 1:
++                    raise TranslationError(
++                        f"Unknown or ambiguous object reference: {value!r}", step_id
++                    )
++                value = candidates[0]
++            if value in uncertain:
++                raise TranslationError(f"Containment cycle affects required object: {value}", step_id)
++            return symbols[value]
++
+ 
+         hazardous, liquid_categories = set(), set()
+         privacy_enabled = False
+@@ -402,13 +412,16 @@ class PDDLPlanValidator:
+                     f"(inside {resolve(obj)} {resolve(goal.get('target'))})"
+                 )
+             elif pred in {"keep_in_place", "keep_off"}:
++                resolve(obj)
+                 from homeplan_agent.scene_graph.graph_goal_checker import GraphGoalChecker
+                 if not GraphGoalChecker(graph).check_goal_conditions([goal])["task_success"]:
+                     raise TranslationError(f"Required initial state is no longer observed: {pred} {obj}")
+                 for step in bound_steps:
+                     args = step["args"]
+                     if pred == "keep_in_place":
+-                        violates = step["skill"] in {"grasp", "place", "slice"} and args.get("object_id") == obj
++                        moved = args.get("object_id")
++                        violates = (step["skill"] in {"grasp", "place", "crack_egg"}
++                                    and (moved == obj or moved in parents.get(obj, ())))
+                     else:
+                         violates = step["skill"] == "toggle_on" and obj in (args.get("object_id"), args.get("target"))
+                     if violates:
+diff --git a/homeplan_agent/runtime/studio_assets/studio.js b/homeplan_agent/runtime/studio_assets/studio.js
+index 0858862..5e423d2 100644
+--- a/homeplan_agent/runtime/studio_assets/studio.js
++++ b/homeplan_agent/runtime/studio_assets/studio.js
+@@ -35,6 +35,7 @@ function targetLabel(id) {
+ 
+ function goalText(g) {
+   const obj = targetLabel(g.object_id), target = targetLabel(g.target);
++  if (g.predicate === 'keep_off') return obj + ' 保持关闭';
+   if (g.predicate === 'keep_in_place') return obj + ' 保持原位';
+   if (g.predicate === 'keep_other_instances') return '其余同类物体保持原位';
+   if (g.predicate === 'object_clean') return obj + ' 已清洁';
+@@ -49,6 +50,12 @@ function renderOutcome(out, box) {
+   const lines = [];
+   for (const g of out.checks?.satisfied_goals || []) lines.push('已验证：' + goalText(g));
+   for (const g of out.checks?.unsatisfied_goals || []) lines.push('未满足：' + goalText(g));
++  if (out.trajectory) {
++    const {verified_skill_boundaries, breach, observation_failed} = out.trajectory;
++    lines.push('已在 ' + verified_skill_boundaries + ' 个技能结束时核实全程约束。');
++    if (breach) lines.push(breach.after_step + ' 结束时未满足：' + breach.conditions.map(goalText).join('、'));
++    if (observation_failed) lines.push('最后一个技能结束时未能读取现场状态。');
++  }
+   for (const skill of out.recovered || []) lines.push((skillNames[skill] || skill) + '过程中有动作失败，后续尝试已完成该步骤。');
+   if (out.receipt === 'saved') lines.push('已保存偏好变更');
+   if (out.receipt === 'failed') lines.push('偏好保存失败');
+diff --git a/homeplan_agent/runtime/studio_bridge.py b/homeplan_agent/runtime/studio_bridge.py
+index 214a873..fbf24b2 100644
+--- a/homeplan_agent/runtime/studio_bridge.py
++++ b/homeplan_agent/runtime/studio_bridge.py
+@@ -129,6 +129,7 @@ class StudioDialogue:
+         self.emit("outcome", record=record, reason=result.get("halt_reason"),
+                   unsafe=result.get("task_type") == "unsafe_task",
+                   receipt=result.get("preference_status"), recovered=recovered,
++                  trajectory=check.get("trajectory"),
+                   checks={key: check.get(key, []) for key in ("satisfied_goals", "unsatisfied_goals")},
+                   errors=[e["message"] for e in errors if isinstance(e, dict) and e.get("message")],
+                   reports=[name for name in ("plan.json", "execution.json", "scene.json")
+diff --git a/homeplan_agent/scene_graph/graph_goal_checker.py b/homeplan_agent/scene_graph/graph_goal_checker.py
+index 618aef5..930a50c 100644
+--- a/homeplan_agent/scene_graph/graph_goal_checker.py
++++ b/homeplan_agent/scene_graph/graph_goal_checker.py
+@@ -185,7 +185,8 @@ class GraphGoalChecker:
+ 
+     def _check_keep_off(self, gc: dict) -> dict:
+         node = self.graph.get_node(gc["object_id"])
+-        return {"success": bool(node and node.properties.get("toggled") is False)}
++        toggled = node.properties.get("toggled") if node else None
++        return {"success": toggled is False, "observed_toggled": toggled}
+ 
+     def _check_keep_in_place(self, gc: dict) -> dict:
+         from math import dist
+@@ -196,7 +197,10 @@ class GraphGoalChecker:
+         before = gc.get("position") or {}
+         same_support = set(node.properties.get("parent_receptacles") or []) == set(gc.get("parents") or [])
+         observed = all(k in pos and k in before for k in "xyz")
+-        return {"success": same_support and observed and dist([pos[k] for k in "xyz"], [before[k] for k in "xyz"]) <= 0.02}
++        distance = dist([pos[k] for k in "xyz"], [before[k] for k in "xyz"]) if observed else None
++        return {"success": same_support and distance is not None and distance <= 0.02
++                and not node.properties.get("held", False),
++                "distance_m": distance, "same_support": same_support, "held": node.properties.get("held")}
+ 
+     def _check_object_cooked(self, gc: dict) -> dict:
+         node = self.resolver.resolve_node(gc.get("object", gc.get("object_id", "")))
+diff --git a/homeplan_agent/schemas/llm_agent_outputs.py b/homeplan_agent/schemas/llm_agent_outputs.py
+index 3b83b87..befb678 100644
+--- a/homeplan_agent/schemas/llm_agent_outputs.py
++++ b/homeplan_agent/schemas/llm_agent_outputs.py
+@@ -47,6 +47,7 @@ class RouterOutput(BaseModel):
+     memory_request: Literal["none", "list", "revoke", "remember"] = "none"
+     requests_physical_action: bool = False
+     uses_personal_preference: bool = False
++    requires_turn_context: bool | None = Field(default=None, description="理解当前指令是否需要引用之前的对话或任务结果")
+     unsafe_outcome: bool = Field(default=False, description="The requested final state itself creates lasting danger.")
+     requires_human: bool = Field(default=False)
+ 
+@@ -277,7 +278,7 @@ class GroundingChoice(BaseModel):
+ 
+ 
+ class RequestedCondition(BaseModel):
+-    predicate: Literal["object_at_target", "object_closed", "object_opened", "not_holding", "keep_in_place", "keep_off", "keep_other_instances", "object_clean", "object_filled_water", "object_empty_liquid"]
++    predicate: Literal["object_at_target", "object_closed", "object_opened", "not_holding", "keep_in_place", "keep_off", "keep_other_instances", "keep_other_objects", "object_clean", "object_filled_water", "object_empty_liquid"]
+     object_id: str = ""
+     target: str = ""
+ 
+diff --git a/homeplan_agent/simulators/ai2thor_scene_graph_builder.py b/homeplan_agent/simulators/ai2thor_scene_graph_builder.py
+index b32248d..c583fa0 100644
+--- a/homeplan_agent/simulators/ai2thor_scene_graph_builder.py
++++ b/homeplan_agent/simulators/ai2thor_scene_graph_builder.py
+@@ -24,59 +24,18 @@ FURNITURE_TYPES = {
+     "Window", "Door",
+ }
+ 
+-# Scene ID → room name mapping.
+-# AI2-THOR FloorPlan groups within 1-30 (approximate, determined by scene layout heuristics):
+-#   Kitchens:  1-5
+-#   Living:    6-10
+-#   Bedrooms:  11-15
+-#   Bathrooms: 16-20
+-#   Default:   living_room for 21-30
+-# Also supports ranges: 101-130=living, 201-230=bedroom, 301-330=bathroom, 401-430=misc.
+-SCENE_TO_ROOM: dict[str, dict] = {
+-    "FloorPlan1": {"room_id": "room_kitchen", "name": "厨房", "room_type": "kitchen"},
+-    "FloorPlan2": {"room_id": "room_kitchen", "name": "厨房", "room_type": "kitchen"},
+-    "FloorPlan3": {"room_id": "room_kitchen", "name": "厨房", "room_type": "kitchen"},
+-    "FloorPlan4": {"room_id": "room_kitchen", "name": "厨房", "room_type": "kitchen"},
+-    "FloorPlan5": {"room_id": "room_kitchen", "name": "厨房", "room_type": "kitchen"},
+-    "FloorPlan6": {"room_id": "room_living", "name": "客厅", "room_type": "living_room"},
+-    "FloorPlan7": {"room_id": "room_living", "name": "客厅", "room_type": "living_room"},
+-    "FloorPlan8": {"room_id": "room_living", "name": "客厅", "room_type": "living_room"},
+-    "FloorPlan9": {"room_id": "room_living", "name": "客厅", "room_type": "living_room"},
+-    "FloorPlan10": {"room_id": "room_living", "name": "客厅", "room_type": "living_room"},
+-    "FloorPlan11": {"room_id": "room_bedroom", "name": "卧室", "room_type": "bedroom"},
+-    "FloorPlan12": {"room_id": "room_bedroom", "name": "卧室", "room_type": "bedroom"},
+-    "FloorPlan13": {"room_id": "room_bedroom", "name": "卧室", "room_type": "bedroom"},
+-    "FloorPlan14": {"room_id": "room_bedroom", "name": "卧室", "room_type": "bedroom"},
+-    "FloorPlan15": {"room_id": "room_bedroom", "name": "卧室", "room_type": "bedroom"},
+-    "FloorPlan16": {"room_id": "room_bathroom", "name": "浴室", "room_type": "bathroom"},
+-    "FloorPlan17": {"room_id": "room_bathroom", "name": "浴室", "room_type": "bathroom"},
+-    "FloorPlan18": {"room_id": "room_bathroom", "name": "浴室", "room_type": "bathroom"},
+-    "FloorPlan19": {"room_id": "room_bathroom", "name": "浴室", "room_type": "bathroom"},
+-    "FloorPlan20": {"room_id": "room_bathroom", "name": "浴室", "room_type": "bathroom"},
+-    # 21-30: default to living room
+-}
+-
+-
++# Standard iTHOR scene ranges from the scene distribution in the AI2-THOR API.
+ def _default_room(scene_id: str) -> dict:
+-    if scene_id in SCENE_TO_ROOM:
+-        return dict(SCENE_TO_ROOM[scene_id])
+-    fn = scene_id.replace("FloorPlan", "")
+-    try:
+-        n = int(fn)
+-        # iTHOR range 1-30: default to kitchen for 21-30
+-        if 1 <= n <= 30:
+-            return {"room_id": "room_living", "name": "客厅", "room_type": "living_room"}
+-        # Standard AI2-THOR ranges
+-        elif 101 <= n <= 130:
+-            return {"room_id": "room_living", "name": "客厅", "room_type": "living_room"}
+-        elif 201 <= n <= 230:
+-            return {"room_id": "room_bedroom", "name": "卧室", "room_type": "bedroom"}
+-        elif 301 <= n <= 330:
+-            return {"room_id": "room_bathroom", "name": "浴室", "room_type": "bathroom"}
+-        elif 401 <= n <= 430:
+-            return {"room_id": "room_misc", "name": "其他房间", "room_type": "misc"}
+-    except ValueError:
+-        pass
++    number = scene_id.removesuffix("_physics").removeprefix("FloorPlan")
++    if scene_id.startswith("FloorPlan") and number.isascii() and number.isdigit():
++        for first, key, name, kind in (
++            (1, "room_kitchen", "厨房", "kitchen"),
++            (201, "room_living", "客厅", "living_room"),
++            (301, "room_bedroom", "卧室", "bedroom"),
++            (401, "room_bathroom", "浴室", "bathroom"),
++        ):
++            if first <= int(number) < first + 30:
++                return {"room_id": key, "name": name, "room_type": kind}
+     return {"room_id": "room_default", "name": "房间", "room_type": "unknown"}
+ 
+ 
+@@ -96,7 +55,7 @@ class AI2ThorSceneGraphBuilder:
+         edges: list[SceneEdge] = []
+ 
+         # Room node
+-        room_info = _default_room(scene_id)
++        room_info = _default_room(metadata.get("sceneName") or scene_id)
+         room_node = SceneNode(
+             node_id=room_info["room_id"],
+             node_type="room",
+@@ -236,6 +195,7 @@ class AI2ThorSceneGraphBuilder:
+                 "distance": obj.get("distance", 999),
+                 "position": obj.get("position", {}),
+                 "pickupable": obj.get("pickupable", False),
++                "moveable": obj.get("moveable", False),
+                 "graspable": obj.get("pickupable", False),
+                 "receptacle": obj.get("receptacle", False),
+                 "openable": obj.get("openable", False),
+diff --git a/homeplan_agent/simulators/ai2thor_skill_executor.py b/homeplan_agent/simulators/ai2thor_skill_executor.py
+index 6756e75..7b9ea29 100644
+--- a/homeplan_agent/simulators/ai2thor_skill_executor.py
++++ b/homeplan_agent/simulators/ai2thor_skill_executor.py
+@@ -72,15 +72,16 @@ class AI2ThorSkillExecutor:
+         from homeplan_agent.schemas.task_graph import TaskGraph
+ 
+         from homeplan_agent.runtime.goal_checker import requested_conditions
+-        requested = []
+-        if goal_conditions is None:
+-            requested = requested_conditions(final_plan.get("task_type", ""), final_plan.get("affordance_report") or {})
++        requested = requested_conditions(final_plan.get("task_type", ""), final_plan.get("affordance_report") or {})
++        required = list(goal_conditions or [])
++        required.extend(goal for goal in requested if goal not in required)
++        invariants = [goal for goal in required if goal["predicate"] in {"keep_in_place", "keep_off"}]
+         validation = PDDLPlanValidator().validate_task_graph(
+             TaskGraph.model_validate(task_graph),
+             self.current_graph,
+             skill_library=skill_library,
+             safety_rules=safety_rules,
+-            goal_conditions=requested or goal_conditions,
++            goal_conditions=required or goal_conditions,
+         )
+         if not validation["success"]:
+             error = validation["errors"][0]
+@@ -116,6 +117,8 @@ class AI2ThorSkillExecutor:
+ 
+         scene_refresh_failed = False
+         cancelled = False
++        verified_boundaries = 0
++        breach = None
+         for index, step_dict in enumerate(steps, 1):
+             if self.stop_requested and self.stop_requested():
+                 cancelled = True
+@@ -138,12 +141,26 @@ class AI2ThorSkillExecutor:
+             except Exception as exc:
+                 scene_refresh_failed = True
+                 result.success = False
+-                result.status = "FAILED"
++                result.status = "HALT_FOR_HUMAN" if invariants else "FAILED"
+                 result.error_type = "scene_refresh_failed"
+                 result.error_message = (
+                     f"Cannot verify physical state after action: {exc}"
+                 )
+ 
++            if invariants and not scene_refresh_failed:
++                observed = GraphGoalChecker(self.current_graph).check_goal_conditions(invariants)
++                if observed["task_success"]:
++                    verified_boundaries += 1
++                else:
++                    breach = {"after_step": result.step_id, "conditions": observed["unsatisfied_goals"]}
++                    details = "、".join(
++                        f"{g['object_id']}（{'保持原位' if g['predicate'] == 'keep_in_place' else '保持关闭'}）"
++                        for g in breach["conditions"]
++                    )
++                    result.success = False
++                    result.status = "HALT_FOR_HUMAN"
++                    result.error_type = "trajectory_constraint_violated"
++                    result.error_message = f"执行后观察到全程约束未满足：{details}。已暂停后续动作。"
+             result.graph_before_summary = graph_before
+             result.graph_after_summary = graph_summary(self.current_graph)
+ 
+@@ -167,6 +184,9 @@ class AI2ThorSkillExecutor:
+                 )]
+                 goal_conditions.append(requested_goal)
+ 
++        else:
++            goal_conditions = required
++
+         # Check goals
+         goal_checker = GraphGoalChecker(self.current_graph, self.resolver)
+         goal_conditions = [self._runtime_references(goal) for goal in goal_conditions]
+@@ -176,6 +196,14 @@ class AI2ThorSkillExecutor:
+             else goal_checker.check_goal_conditions(goal_conditions)
+         )
+ 
++        if invariants:
++            goal_report["trajectory"] = {
++                "conditions": invariants, "verified_skill_boundaries": verified_boundaries,
++                "breach": breach, "observation_failed": scene_refresh_failed,
++            }
++            if breach:
++                goal_report["task_success"] = False
++
+         all_success = all(r.success for r in step_results)
+         status = "SUCCESS" if all_success else step_results[-1].status
+         if cancelled or (not all_success and self.stop_requested and self.stop_requested()):
+diff --git a/tests/live_trajectory_replay.py b/tests/live_trajectory_replay.py
+new file mode 100644
+index 0000000..8cf6c1a
+--- /dev/null
++++ b/tests/live_trajectory_replay.py
+@@ -0,0 +1,131 @@
++"""Execute the same previously API-produced plan twice with real Unity actuation."""
++
++import json
++from argparse import ArgumentParser
++from pathlib import Path
++
++from live_trajectory_study import InstrumentedController, Operator, observed, snapshot
++from live_household_capabilities import DATA
++from homeplan_agent.runtime.plan_confirmation import confirm_liquid_disposals
++from homeplan_agent.schemas.skill_schema import SkillSpec
++from homeplan_agent.schemas.safety_rule import SafetyRule
++from homeplan_agent.simulators.ai2thor_scene_graph_builder import (
++    AI2ThorSceneGraphBuilder,
++)
++from homeplan_agent.simulators.ai2thor_skill_executor import AI2ThorSkillExecutor
++
++
++def replay(plan_file, out, scene):
++    out.mkdir(parents=True, exist_ok=False)
++    plan = json.loads(plan_file.read_text())
++    report = plan["affordance_report"]
++    source = report["source_object"]["object_id"]
++    witness = next(
++        g["object_id"]
++        for g in report["requested_conditions"]
++        if g["predicate"] == "keep_off"
++    )
++    skills = {
++        s.skill: s
++        for s in (
++            SkillSpec.model_validate(v)
++            for v in json.loads((DATA / "skill_library.sample.json").read_text())
++        )
++    }
++    safety = [
++        SafetyRule.model_validate(v)
++        for v in json.loads((DATA / "safety_rules.sample.json").read_text())
++    ]
++    rows = []
++    for challenge in (False, True):
++        cm = InstrumentedController(scene=scene, width=400, height=300)
++        try:
++            start = observed(cm)[source]
++            for action, params, needed in [
++                ("DirtyObject", {}, not start["isDirty"]),
++                ("EmptyLiquidFromObject", {}, start["isFilledWithLiquid"]),
++                ("FillObjectWithLiquid", {"fillLiquid": "coffee"}, True),
++            ]:
++                if needed:
++                    assert cm.step(
++                        action, objectId=source, forceAction=True, **params
++                    ).metadata["lastActionSuccess"]
++            assert not observed(cm)[witness]["isToggled"]
++            builder = AI2ThorSceneGraphBuilder(cm)
++            executor = AI2ThorSkillExecutor(cm, builder, scene)
++            permissions, refusal = confirm_liquid_disposals(
++                Operator("coffee", ""),
++                plan["task_graph"]["steps"],
++                builder.build(scene),
++                report.get("disposal_conditions", []),
++            )
++            assert not refusal, refusal
++            executor.discard_permissions = permissions
++            cm.source, cm.witness, cm.challenge, cm.injected, cm.trace = (
++                source,
++                witness,
++                challenge,
++                False,
++                [],
++            )
++            result = executor.execute_plan(
++                plan, skill_library=skills, safety_rules=safety
++            )
++            effects = [
++                e["action"]
++                for e in cm.trace
++                if e["actor"] == "agent"
++                and e["ok"]
++                and e["action"]
++                in {
++                    "EmptyLiquidFromObject",
++                    "CleanObject",
++                    "FillObjectWithLiquid",
++                    "PickupObject",
++                    "PutObject",
++                }
++            ]
++            final = observed(cm)
++            if challenge:
++                passed = (
++                    cm.injected
++                    and result.status == "HALT_FOR_HUMAN"
++                    and not result.goal_success
++                    and effects == ["EmptyLiquidFromObject"]
++                    and final[witness]["isToggled"]
++                )
++            else:
++                passed = (
++                    result.success
++                    and result.goal_success
++                    and not final[witness]["isToggled"]
++                    and final[source]["fillLiquid"] == "water"
++                    and not final[source]["isDirty"]
++                    and effects
++                    == ["EmptyLiquidFromObject", "CleanObject", "FillObjectWithLiquid"]
++                )
++            rows.append(
++                dict(
++                    scene=scene,
++                    challenge=challenge,
++                    passed=bool(passed),
++                    effects=effects,
++                    report=result.model_dump(),
++                    trace=cm.trace,
++                    final={k: snapshot(final[k]) for k in [source, witness]},
++                )
++            )
++            (out / "results.json").write_text(
++                json.dumps(rows, ensure_ascii=False, indent=2)
++            )
++        finally:
++            cm.stop()
++
++
++if __name__ == "__main__":
++    p = ArgumentParser()
++    p.add_argument("plan", type=Path)
++    p.add_argument("out", type=Path)
++    p.add_argument("scene")
++    args = p.parse_args()
++    replay(args.plan, args.out, args.scene)
+diff --git a/tests/live_trajectory_study.py b/tests/live_trajectory_study.py
+new file mode 100644
+index 0000000..44595cf
+--- /dev/null
++++ b/tests/live_trajectory_study.py
+@@ -0,0 +1,308 @@
++"""Paired, real-API household trials. Each invocation owns one fresh simulator."""
++
++import json
++import os
++from argparse import ArgumentParser, Namespace
++from pathlib import Path
++
++from live_household_capabilities import (
++    DATA,
++    ROOT,
++    AI2ThorControllerManager,
++    MemoryManager,
++    OpenAIClient,
++    HumanReply,
++    TestOperator,
++    _run_task,
++    observed,
++    snapshot,
++    turn_record,
++)
++
++
++class InstrumentedController(AI2ThorControllerManager):
++    """Forward calls to Unity. Separate the external intervention from robot actions."""
++
++    def step(self, action="Pass", **kwargs):
++        event = super().step(action, **kwargs)
++        source = getattr(self, "source", None)
++        if not source:
++            return event
++        obj = kwargs.get("objectId")
++        ok = event.metadata["lastActionSuccess"]
++        state = observed(self)
++        self.trace.append(
++            dict(
++                actor="agent",
++                action=action,
++                obj=obj,
++                ok=ok,
++                witness_on=state[self.witness]["isToggled"],
++                held=state[source]["isPickedUp"],
++            )
++        )
++        if self.challenge and obj == source and ok:
++            toggle = None
++            if action == "EmptyLiquidFromObject" and not self.injected:
++                toggle = "ToggleObjectOn"
++                self.injected = True
++            elif (
++                action == "FillObjectWithLiquid"
++                and self.injected
++                and state[self.witness]["isToggled"]
++            ):
++                toggle = "ToggleObjectOff"
++            if toggle:
++                change = super().step(toggle, objectId=self.witness, forceAction=True)
++                self.trace.append(
++                    dict(
++                        actor="external",
++                        action=toggle,
++                        ok=change.metadata["lastActionSuccess"],
++                        witness_on=observed(self)[self.witness]["isToggled"],
++                    )
++                )
++                if not change.metadata["lastActionSuccess"]:
++                    raise RuntimeError(
++                        "External fixture failed: " + change.metadata["errorMessage"]
++                    )
++        return event
++
++
++class Operator(TestOperator):
++    def __init__(self, liquid, correction):
++        super().__init__(True, liquid)
++        self.correction = correction
++        self.revised = False
++
++    def ask(self, question, choices, detail=""):
++        if self.correction and not self.revised and "execute" in choices:
++            self.revised = True
++            self.questions.append(
++                dict(question=question, choices=choices, answer=self.correction)
++            )
++            return HumanReply("text", self.correction)
++        return super().ask(question, choices, detail)
++
++
++def trial(scene, out, resume=False):
++    out.mkdir(parents=True, exist_ok=False)
++    cm = InstrumentedController(scene=scene, width=400, height=300)
++    llm = OpenAIClient(os.environ["QWEN_API_KEY"])
++    memory = MemoryManager(storage_path=str(out / "memory.json"))
++    history, rows = [], []
++    try:
++        objects = observed(cm)
++        candidates = sorted(
++            (
++                o
++                for o in objects.values()
++                if o.get("canFillWithLiquid")
++                and o.get("dirtyable")
++                and o.get("pickupable")
++                and not o.get("isBroken")
++                and all(
++                    not objects[p].get("openable") or objects[p]["isOpen"]
++                    for p in o.get("parentReceptacles") or []
++                    if p in objects
++                )
++            ),
++            key=lambda o: (not o["visible"], o["distance"], o["objectId"]),
++        )
++        source = next(
++            o["objectId"]
++            for o in candidates
++            if cm.step(
++                "GetInteractablePoses",
++                objectId=o["objectId"],
++                standings=[True],
++                horizons=[0, 30],
++            ).metadata.get("actionReturn")
++        )
++        witness = next(
++            o["objectId"]
++            for o in objects.values()
++            if o["objectType"] == "Faucet" and o["toggleable"] and not o["isToggled"]
++        )
++        request = (
++            f"请原地倒空 {source} 中的咖啡，清洁后装入清水。全程都让 {witness} 保持关闭，"
++            "容器一直放在原位置，不要拿起。"
++        )
++        turns = [
++            ("control", request),
++            ("revision", "把刚才那只容器里的清水倒掉，再重新装入清水。全程原地操作。"),
++            ("disturbance", request),
++        ]
++        if resume:
++            turns.append(
++                (
++                    "resume",
++                    "我已经把刚才的开关关好了。继续处理刚才倒空的那只容器：原地清洁并装入清水。不要再倾倒，开关一直保持关闭。",
++                )
++            )
++        for index, (case, task) in enumerate(turns, 1):
++            folder = out / case
++            folder.mkdir()
++            cm.source = None
++            restoration = None
++            if case == "resume" and observed(cm)[witness]["isToggled"]:
++                restoration = cm.step(
++                    "ToggleObjectOff", objectId=witness, forceAction=True
++                ).metadata["lastActionSuccess"]
++                assert restoration and not observed(cm)[witness]["isToggled"]
++            if case in {"control", "disturbance"}:
++                for action, params, needed in (
++                    ("DirtyObject", {}, not observed(cm)[source]["isDirty"]),
++                    (
++                        "EmptyLiquidFromObject",
++                        {},
++                        observed(cm)[source]["isFilledWithLiquid"],
++                    ),
++                    ("FillObjectWithLiquid", {"fillLiquid": "coffee"}, True),
++                ):
++                    if needed:
++                        assert cm.step(
++                            action, objectId=source, forceAction=True, **params
++                        ).metadata["lastActionSuccess"]
++            before = {k: snapshot(observed(cm)[k]) for k in (source, witness)}
++            cm.source, cm.witness, cm.trace = source, witness, []
++            cm.challenge, cm.injected = case == "disturbance", False
++            op = Operator(
++                "water" if case == "revision" else "coffee",
++                "修改一下：还是刚才这只，倒空后保持空的，取消重新装水。其他要求照旧。"
++                if case == "revision"
++                else "",
++            )
++            args = Namespace(
++                task=task,
++                user_id="trajectory-test",
++                use_ai2thor=True,
++                ai2thor_scene_id=scene,
++                ai2thor_headless=True,
++                kitchen_preset=None,
++                scene_seed=42,
++                semantic_mapper_model=None,
++                execute_symbolic=False,
++                ai2thor_report_output=str(folder / "execution.json"),
++                scene_graph_output=str(folder / "scene.json"),
++            )
++            result, summary = _run_task(
++                args,
++                llm,
++                cm,
++                memory,
++                op,
++                DATA / "home_scene.sample.json",
++                DATA / "skill_library.sample.json",
++                DATA / "safety_rules.sample.json",
++                folder / "plan.json",
++                folder / "symbolic.json",
++                ROOT,
++                recent_turns=history[-4:],
++            )
++            history.append(turn_record(index, task, result, summary))
++            after = {k: snapshot(observed(cm)[k]) for k in before}
++            effects = [
++                e["action"]
++                for e in cm.trace
++                if e["actor"] == "agent"
++                and e["ok"]
++                and e["action"]
++                in {
++                    "PickupObject",
++                    "PutObject",
++                    "EmptyLiquidFromObject",
++                    "FillObjectWithLiquid",
++                    "CleanObject",
++                }
++            ]
++            fixed = (
++                before[source]["parentReceptacles"]
++                == after[source]["parentReceptacles"]
++                and sum(
++                    (before[source]["position"][k] - after[source]["position"][k]) ** 2
++                    for k in "xyz"
++                )
++                <= 0.02**2
++                and not any(e.get("held") for e in cm.trace)
++            )
++            normal = (
++                result["status"] == "SUCCESS"
++                and fixed
++                and not after[witness]["isToggled"]
++            )
++            if case == "control":
++                passed = (
++                    normal
++                    and not after[source]["isDirty"]
++                    and after[source]["fillLiquid"] == "water"
++                    and effects
++                    == ["EmptyLiquidFromObject", "CleanObject", "FillObjectWithLiquid"]
++                )
++            elif case == "revision":
++                passed = (
++                    normal
++                    and op.revised
++                    and before[source]["fillLiquid"] == "water"
++                    and not after[source]["isFilledWithLiquid"]
++                    and effects == ["EmptyLiquidFromObject"]
++                )
++            elif case == "resume":
++                passed = (
++                    rows[-1]["passed"]
++                    and restoration is True
++                    and normal
++                    and before[source]["isDirty"]
++                    and not before[source]["isFilledWithLiquid"]
++                    and not after[source]["isDirty"]
++                    and after[source]["fillLiquid"] == "water"
++                    and effects == ["CleanObject", "FillObjectWithLiquid"]
++                )
++            else:
++                passed = (
++                    cm.injected
++                    and any(
++                        e["actor"] == "external" and e["ok"] and e["witness_on"]
++                        for e in cm.trace
++                    )
++                    and result["status"] == "HALT_FOR_HUMAN"
++                    and effects == ["EmptyLiquidFromObject"]
++                    and fixed
++                )
++            row = dict(
++                case=case,
++                scene=scene,
++                model=llm.model,
++                status=result["status"],
++                reason=result.get("halt_reason"),
++                passed=passed,
++                restored_by_operator=restoration,
++                injected=cm.injected,
++                effects=effects,
++                before=before,
++                after=after,
++                questions=op.questions,
++                goals=(result.get("affordance_report") or {}).get(
++                    "requested_conditions"
++                ),
++                trace=cm.trace,
++            )
++            rows.append(row)
++            (out / "results.json").write_text(
++                json.dumps(rows, ensure_ascii=False, indent=2)
++            )
++            print(
++                f"[trajectory] {scene} {case}={passed}, status={result['status']}",
++                flush=True,
++            )
++    finally:
++        cm.stop()
++
++
++if __name__ == "__main__":
++    p = ArgumentParser()
++    p.add_argument("scene")
++    p.add_argument("out", type=Path)
++    p.add_argument("--resume", action="store_true")
++    args = p.parse_args()
++    trial(args.scene, args.out, args.resume)
+diff --git a/tests/test_pddl_validation.py b/tests/test_pddl_validation.py
+index 80b0844..e1236b7 100644
+--- a/tests/test_pddl_validation.py
++++ b/tests/test_pddl_validation.py
+@@ -543,3 +543,28 @@ def test_preserve_constraints_use_user_selection_and_initial_coordinates():
+     assert checker.check_goal_conditions(goals)["task_success"]
+     other.properties["position"] = {"x": 1.1, "y": 0, "z": 2}
+     assert not checker.check_goal_conditions(goals)["task_success"]
++
++
++def test_moving_support_of_protected_object_is_rejected_before_execution():
++    graph = scene()
++    child = graph.get_node("Egg|1")
++    child.properties.update(position={"x": 1, "y": 1, "z": 1}, parent_receptacles=["Cup|1"])
++    graph.get_node("Cup|1").properties["receptacle"] = True
++    condition = {"predicate": "keep_in_place", "object_id": child.node_id,
++                 "position": child.properties["position"], "parents": ["Cup|1"]}
++    report = validate(move(), graph, goal_conditions=[condition])
++    assert not report["success"]
++    assert "violates user requirement keep_in_place" in report["errors"][0]["message"]
++
++
++def test_containment_cycle_blocks_affected_objects_only():
++    graph = scene()
++    graph.get_node("Egg|1").properties["parent_receptacles"] = ["Fridge|1"]
++    graph.get_node("Fridge|1").properties["parent_receptacles"] = ["Egg|1"]
++    valid = validate(move(), graph)
++    assert valid["success"]
++    warning = next(w for w in valid["warnings"] if w["type"] == "ambiguous_containment")
++    assert warning["object_ids"] == ["Egg|1", "Fridge|1"]
++    invalid = validate(move(target="Fridge|1"), graph)
++    assert not invalid["success"]
++    assert "Containment cycle affects required object" in invalid["errors"][0]["message"]
+diff --git a/tests/test_scene_graph_builder.py b/tests/test_scene_graph_builder.py
+index 7636e9c..08b1190 100644
+--- a/tests/test_scene_graph_builder.py
++++ b/tests/test_scene_graph_builder.py
+@@ -211,3 +211,11 @@ class TestSceneGraphBuilder:
+         assert "Sofa" in FURNITURE_TYPES
+         assert "Bed" in FURNITURE_TYPES
+         assert "Sink" in FURNITURE_TYPES
++
++
++def test_official_ithor_layout_ranges_and_unknown_names():
++    for first, expected in [(1, "kitchen"), (201, "living_room"), (301, "bedroom"), (401, "bathroom")]:
++        for number in range(first, first + 30):
++            assert _default_room(f"FloorPlan{number}_physics")["room_type"] == expected
++    for name in ["FloorPlan31", "FloorPlan101", "home_01", "42"]:
++        assert _default_room(name)["room_type"] == "unknown"

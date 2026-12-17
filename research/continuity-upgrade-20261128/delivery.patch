@@ -1,0 +1,1106 @@
+diff --git a/homeplan_agent/llm_agents/base.py b/homeplan_agent/llm_agents/base.py
+index 11b3c67..041837f 100644
+--- a/homeplan_agent/llm_agents/base.py
++++ b/homeplan_agent/llm_agents/base.py
+@@ -52,7 +52,7 @@ class BaseLLMAgent(ABC):
+             raise ValueError("模型响应必须为 JSON 对象")
+         return result
+ 
+-    def _request_output(self, schema, system_prompt: str, user_prompt: str):
++    def _request_output(self, schema, system_prompt: str, user_prompt: str, *, recover_invalid=None):
+         """Ask the API for a typed result and allow one schema correction."""
+         contract = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+         system_prompt += "\n返回一个符合以下 JSON Schema 的对象，数组字段使用数组，可选字段可以省略。\n" + contract
+@@ -67,4 +67,10 @@ class BaseLLMAgent(ABC):
+             errors = exc.errors(include_url=False, include_input=False)
+             correction = json.dumps(errors, ensure_ascii=False, default=str)
+             prompt = f"{user_prompt}\n上一版响应未通过结构校验：{correction}。请重新输出完整对象。"
+-            return schema.model_validate(self._call_llm(system_prompt, prompt))
++            corrected = self._call_llm(system_prompt, prompt)
++            try:
++                return schema.model_validate(corrected)
++            except ValidationError:
++                if recover_invalid is None:
++                    raise
++                return schema.model_validate(recover_invalid(corrected))
+diff --git a/homeplan_agent/llm_agents/object_grounder.py b/homeplan_agent/llm_agents/object_grounder.py
+index 365f6c1..bb07b06 100644
+--- a/homeplan_agent/llm_agents/object_grounder.py
++++ b/homeplan_agent/llm_agents/object_grounder.py
+@@ -16,11 +16,18 @@ from homeplan_agent.llm_agents.base import BaseLLMAgent, ModelStageError
+ from homeplan_agent.prompts.loader import load_prompt
+ from homeplan_agent.schemas.agent_protocol import AgentMessage
+ from homeplan_agent.schemas.llm_agent_outputs import (
+-    GroundedObject, ObjectGroundingOutput,
++    GroundedObject, ObjectGroundingOutput, OrderedGoalDecision,
+ )
+ from homeplan_agent.scene_graph.scene_graph_schema import HomeSceneGraph
+ 
+ 
++class ConflictingFinalConditions(ValueError):
++    def __init__(self, identity, first, second):
++        self.identity = identity
++        self.predicates = (first, second)
++        super().__init__(f"{identity} 的终态冲突：{first} 与 {second}；请区分过程和最终状态。")
++
++
+ class LLMObjectGrounderAgent(BaseLLMAgent):
+     """LLM agent that selects source/target objects from the full scene graph.
+ 
+@@ -62,16 +69,20 @@ class LLMObjectGrounderAgent(BaseLLMAgent):
+             for attempt in range(2):
+                 output = self._request_output(ObjectGroundingOutput, system_prompt, user_prompt)
+                 try:
+-                    self._bind_references(output, scene_graph)
++                    try:
++                        self._bind_references(output, scene_graph)
++                    except ConflictingFinalConditions as conflict:
++                        if not attempt:
++                            raise
++                        self._resolve_order(output, user_command, conflict)
++                        self._bind_references(output, scene_graph)
+                     predicates = {g.predicate for g in output.requested_conditions}
+                     if not output.needs_human and output.selected_source and not output.selected_target and task_type in {"clean", "interact"}:
+                         if not predicates:
+                             raise ValueError("原地操作缺少可验收的 requested_conditions，请填写指定对象的最终状态。")
+                         if "object_at_target" in predicates:
+                             raise ValueError("没有选择放置目的地。若用户要求原地操作，请用 keep_in_place 与属性终态；确实要搬运时请绑定目的地。")
+-                    unary_state = (output.selected_source and not output.selected_target
+-                                   and "object_at_target" not in predicates
+-                                   and predicates.intersection({"object_clean", "object_empty_liquid", "object_filled_water"}))
++                    unary_state = output.selected_source and output.state_only
+                     if task_type == "pick_and_place" and not output.needs_human and not unary_state:
+                         # A multi-object request may bind each item in its goals rather than select one primary source.
+                         placements = [g for g in output.requested_conditions if g.predicate == "object_at_target"]
+@@ -88,10 +99,20 @@ class LLMObjectGrounderAgent(BaseLLMAgent):
+                             raise ValueError("搬运任务需要一个可抓取源物体和一个可容纳它的不同目的地；有歧义请澄清，多源任务用 requested_conditions 逐项表达")
+                     break
+                 except ValueError as exc:
++                    print(f"[LLM ObjectGrounder] Invalid binding on attempt {attempt + 1}: {exc}")
+                     if attempt:
++                        if not output.selected_source:
++                            question = "请指出要操作的是哪件物品，或描述它现在的位置。"
++                        elif "object_at_target" in {g.predicate for g in output.requested_conditions}:
++                            question = "这件物品要放到哪个位置？"
++                        else:
++                            question = "请确认操作结束时，这件物品应处于什么状态，以及哪些物品需要保持原样。"
+                         return AgentMessage(agent_id=self.agent_id, status="HALT_FOR_HUMAN", current_context=str(exc),
+-                                            human_request={"question": "当前场景无法可靠绑定全部对象，请补充对象及目的地。", "options": []})
+-                    user_prompt += f"\n上一次返回中的引用无效：{exc}。请重新返回完整 JSON，只引用目录中的 ref 或 object_id。"
++                                            human_request={"question": question, "options": []})
++                    previous = [g.model_dump() for g in output.requested_conditions]
++                    user_prompt += (f"\n上次的条件为 {json.dumps(previous, ensure_ascii=False)}。校验问题：{exc}。"
++                                    "逐项区分临时动作和终态，保留所有独立的目标及保护要求。"
++                                    "一元条件无需 target。返回完整 JSON，引用必须来自目录。")
+ 
+ 
+             return AgentMessage(
+@@ -112,6 +133,13 @@ class LLMObjectGrounderAgent(BaseLLMAgent):
+             node = graph.get_node(value) or by_ref.get(value)
+             if node is None:
+                 matches = [n for n in nodes if n.name == value]
++                if not matches:
++                    # Some simulator object IDs use a parent type prefix, while the catalog
++                    # exposes a more specific category. Preserve the complete instance suffix.
++                    category, sep, suffix = value.partition("|")
++                    if sep and suffix:
++                        matches = [n for n in nodes if n.properties.get("category") == category
++                                   and n.node_id.partition("|")[1:] == (sep, suffix)]
+                 if len(matches) != 1:
+                     raise ValueError(value)
+                 node = matches[0]
+@@ -121,11 +149,23 @@ class LLMObjectGrounderAgent(BaseLLMAgent):
+             if obj:
+                 obj.object_id = canonical(obj.object_id)
+                 obj.name = graph.get_node(obj.object_id).name
++        for condition in output.disposal_conditions:
++            if condition.object_id != "$source":
++                condition.object_id = canonical(condition.object_id)
++            elif not output.selected_source and not output.needs_human:
++                raise ValueError("倾倒条件缺少可绑定的源物体")
+         for option in output.human_options:
+             for key in ("source_object_id", "target_object_id"):
+                 if value := getattr(option, key):
+                     setattr(option, key, canonical(value))
+         for goal in output.requested_conditions:
++            if goal.predicate == "not_holding":
++                goal.object_id = goal.target = ""
++                continue
++            if goal.predicate != "object_at_target":
++                # Unary conditions have no destination. Some models use target for the object slot.
++                goal.object_id = goal.object_id or goal.target
++                goal.target = ""
+             if goal.predicate != "not_holding" and not goal.object_id:
+                 raise ValueError(f"{goal.predicate} 缺少 object_id")
+             if goal.predicate == "object_at_target" and not goal.target:
+@@ -147,8 +187,34 @@ class LLMObjectGrounderAgent(BaseLLMAgent):
+                 identity = selection.object_id if selection else identity
+             previous = states.setdefault((identity, attribute), goal.predicate)
+             if previous != goal.predicate:
+-                raise ValueError(f"{identity} 的{attribute}终态冲突：{previous} 与 {goal.predicate}。"
+-                                 "将中间操作放入计划，只输出用户要求最后验收的状态。")
++                raise ConflictingFinalConditions(identity, previous, goal.predicate)
++
++    def _resolve_order(self, output, user_command, conflict):
++        # The grounding prompt also contains memory and preference context. Only the current
++        # request may supply evidence that one of its stated changes is intermediate.
++        current = user_command.split("\n历史记录仅用于解析指代。", 1)[0].split("\n当前用户可用偏好", 1)[0]
++        decision = self._request_output(
++            OrderedGoalDecision,
++            "仅判定同一个物体上两个互斥状态是否被用户明确安排在不同时间。"
++            "如果有顺序，选择最终要保持的一个谓词，evidence 逐字摘录包含两个操作及顺序的原话。"
++            "有条件分支、先后不清、要求同时成立时 ordered=false。不得猜目的或改动其他目标。",
++            json.dumps({"当前指令": current, "对象": conflict.identity, "两个谓词": conflict.predicates},
++                       ensure_ascii=False),
++        )
++        if (not decision.ordered or decision.final_predicate not in conflict.predicates
++                or not decision.evidence.strip() or decision.evidence not in current):
++            raise conflict
++        retained = []
++        for goal in output.requested_conditions:
++            identity = goal.object_id
++            if identity in {"$source", "$target"}:
++                bound = getattr(output, "selected_" + identity[1:])
++                identity = bound.object_id if bound else identity
++            if (identity == conflict.identity and goal.predicate in conflict.predicates
++                    and goal.predicate != decision.final_predicate):
++                continue
++            retained.append(goal)
++        output.requested_conditions = retained
+ 
+     @staticmethod
+     def _build_scene_catalog(graph: HomeSceneGraph) -> dict:
+diff --git a/homeplan_agent/llm_agents/router.py b/homeplan_agent/llm_agents/router.py
+index 329764d..7dd8a42 100644
+--- a/homeplan_agent/llm_agents/router.py
++++ b/homeplan_agent/llm_agents/router.py
+@@ -8,6 +8,38 @@ from homeplan_agent.schemas.llm_agent_outputs import RouterOutput
+ class LLMRouterAgent(BaseLLMAgent):
+     """LLM-driven router that classifies tasks and assesses risk."""
+ 
++    def stopped_capability(self, user_command):
++        from homeplan_agent.schemas.llm_agent_outputs import CapabilityDiagnosis
++
++        try:
++            diagnosis = self._request_output(
++                CapabilityDiagnosis,
++                "此请求已因风险停止。仅提取可以用场景属性独立核实的缺失能力，不改变安全决定。"
++                "如果操作明确要求某项能力（如装液要求 can_fill_with_liquid），逐字复制用户给出的源物体名称或 ID。"
++                "不要用目的地代替源物体。不能确定时 probe=null。",
++                user_command,
++            )
++        except Exception as exc:
++            print(f"[LLM Router] Optional capability diagnosis unavailable: {type(exc).__name__}")
++            return None
++        return diagnosis.probe.model_dump() if diagnosis.probe else None
++
++    def preference_turn(self, user_command):
++        from homeplan_agent.schemas.llm_agent_outputs import PreferenceTurnIntent
++
++        try:
++            return self._request_output(
++                PreferenceTurnIntent,
++                "只读本轮原话，区分用户想管理记忆还是做家务。list=查看，revoke=撤销，"
++                "remember=明确保存普通且安全的家务偏好，apply=明确要求依据过去的习惯做事。"
++                "standalone 仅在完全没有当场物理操作时为 true。混合指令仍需物理规划。"
++                "危险习惯、跳过许可、含糊或无关请求返回 none。不得从历史推断用户授权。",
++                user_command,
++            )
++        except Exception as exc:
++            print(f"[LLM Router] Preference intent unavailable: {type(exc).__name__}")
++            return None
++
+     def memory_action(self, user_command: str) -> str:
+         from homeplan_agent.schemas.llm_agent_outputs import MemoryManagementIntent
+         result = self._request_output(MemoryManagementIntent,
+diff --git a/homeplan_agent/llm_agents/scene_interpreter.py b/homeplan_agent/llm_agents/scene_interpreter.py
+index afa3f14..e9173e4 100644
+--- a/homeplan_agent/llm_agents/scene_interpreter.py
++++ b/homeplan_agent/llm_agents/scene_interpreter.py
+@@ -13,6 +13,23 @@ from homeplan_agent.schemas.llm_agent_outputs import (
+ from homeplan_agent.schemas.scene_grounding import SceneGroundingContext
+ 
+ 
++def omit_unbound_spatial_hints(payload):
++    """A relation without both endpoints asserts no usable spatial fact."""
++    relations = payload.get("spatial_relationships")
++    if not isinstance(relations, list):
++        return payload
++    bound = [r for r in relations if not (
++        isinstance(r, dict) and (r.get("source_id") is None or r.get("target_id") is None)
++    )]
++    if len(bound) == len(relations):
++        return payload
++    notes = payload.get("ambiguity_notes", [])
++    if not isinstance(notes, list):
++        return payload
++    return {**payload, "spatial_relationships": bound,
++            "ambiguity_notes": [*notes, "部分空间关系缺少端点，位置关系仅以实际场景图为准。"]}
++
++
+ class LLMSceneInterpreterAgent(BaseLLMAgent):
+     """LLM-driven agent that semantically interprets scene grounding context.
+ 
+@@ -55,7 +72,8 @@ class LLMSceneInterpreterAgent(BaseLLMAgent):
+                 f"## 任务类型\n{task_type}\n\n"
+                 f"## 接地子图 JSON (compact: top sources/targets, safety, robot)\n{context_json}"
+             )
+-            output = self._request_output(SceneInterpreterOutput, system_prompt, user_prompt)
++            output = self._request_output(SceneInterpreterOutput, system_prompt, user_prompt,
++                                          recover_invalid=omit_unbound_spatial_hints)
+ 
+             return AgentMessage(
+                 agent_id=self.agent_id,
+diff --git a/homeplan_agent/main.py b/homeplan_agent/main.py
+index ab1a026..6f4f6bc 100644
+--- a/homeplan_agent/main.py
++++ b/homeplan_agent/main.py
+@@ -423,6 +423,8 @@ def _run_task(args, llm_client, ai2thor_controller, memory_manager, dialogue, sc
+             summary = "执行结束，目标未达成"
+         else:
+             summary = "规划结束" if result["status"] == "SUCCESS" else "任务未完成"
++            if result.get("halt_reason"):
++                summary += f"。原因：{result['halt_reason']}"
+         execution = result.get("ai2thor_execution") or {}
+         if execution and not execution.get("success"):
+             holding = execution.get("holding")
+diff --git a/homeplan_agent/memory/memory_judge.py b/homeplan_agent/memory/memory_judge.py
+index d760891..6acc5d9 100644
+--- a/homeplan_agent/memory/memory_judge.py
++++ b/homeplan_agent/memory/memory_judge.py
+@@ -191,7 +191,8 @@ class MemoryJudge:
+         if decision.worth_memory and decision.memory_note:
+             self._memory.add_memory_note(user_id, decision.memory_note, source_event=event.event_type)
+ 
+-        if decision.worth_preference and decision.preference_change:
++        if (event.event_type in {"dialogue", "feedback"} and decision.worth_preference
++                and decision.preference_change):
+             decision.preference_status = self._apply_preference(user_id, scene_id, event, decision.preference_change)
+             if decision.preference_status == "failed":
+                 self._memory.save()
+@@ -214,6 +215,8 @@ class MemoryJudge:
+         from homeplan_agent.schemas.preference_schema import PreferenceChangeSuggestion
+         try:
+             suggestion = PreferenceChangeSuggestion.model_validate(change)
++            if event.extra.get("declaration_only") and suggestion.change_type not in {"add_long_term", "supersede"}:
++                return "unchanged"
+             # owner 由可信会话确定 (不采用模型填写)
+             suggestion.owner = user_id
+             if self._extractor is not None:
+diff --git a/homeplan_agent/memory/memory_manager.py b/homeplan_agent/memory/memory_manager.py
+index ef7aa07..e783480 100644
+--- a/homeplan_agent/memory/memory_manager.py
++++ b/homeplan_agent/memory/memory_manager.py
+@@ -658,6 +658,9 @@ class MemoryManager:
+             orf = r.object_ref
+             return (
+                 r.decision_type,
++                r.scene_id,
++                r.scope,
++                r.task_id if r.scope == "task_temporary" else "",
+                 r.activity,
+                 tuple(sorted(orf.object_ids)),
+                 orf.category,
+diff --git a/homeplan_agent/memory/preference_resolver.py b/homeplan_agent/memory/preference_resolver.py
+index aa0a449..1f42323 100644
+--- a/homeplan_agent/memory/preference_resolver.py
++++ b/homeplan_agent/memory/preference_resolver.py
+@@ -48,7 +48,7 @@ class PreferenceResolver:
+             owner=decision_point.owner,
+         )
+ 
+-        candidates = self._collect_candidates(user_id, activity, decision_point, task_id)
++        candidates = self._collect_candidates(user_id, activity, decision_point, task_id, scene_id)
+         if not candidates:
+             base.note = "无命中规则, 沿用默认流程"
+             return base
+@@ -131,6 +131,7 @@ class PreferenceResolver:
+         activity: str,
+         dp: DecisionPoint,
+         task_id: str,
++        scene_id: str,
+     ) -> list[PreferenceRule]:
+         """收集候选规则: 当前用户私有 active + 共享 active。"""
+         candidates: list[PreferenceRule] = []
+@@ -141,6 +142,8 @@ class PreferenceResolver:
+ 
+         matched: list[PreferenceRule] = []
+         for rule in candidates:
++            if rule.scene_id and rule.scene_id != scene_id:
++                continue
+             if rule.decision_type and rule.decision_type != dp.decision_type:
+                 continue
+             if rule.activity and rule.activity != activity:
+diff --git a/homeplan_agent/prompts/object_grounding.md b/homeplan_agent/prompts/object_grounding.md
+index 098f615..b5b1206 100644
+--- a/homeplan_agent/prompts/object_grounding.md
++++ b/homeplan_agent/prompts/object_grounding.md
+@@ -37,3 +37,8 @@
+ 会话记录只用于确定“刚才那个”指哪个对象，本轮 requested_conditions 不能复制上一轮已结束的目标。物体不应移动和物体属性不变是不同的要求，保持位置并不阻止在原地清洁或更换液体。
+ 
+ 开门后再关门的收纳任务，只填写最终关门；中途开门放在 intermediate_objects 或动作规划中。
++
++从本轮指令区分四类信息：操作对象、达到的终态、过程中的动作、明确限制。原地清洁、装水和倒空是单对象技能，保护物与动作的目的地是不同角色。若用户要求先倒空并清洁再装水，终态列 object_clean 和 object_filled_water，中途的倒空仅留给动作规划；若结束时要求倒空才列 object_empty_liquid。不要为原地动作补上放置关系。
++disposal_conditions 用于本轮倾倒的内容物限制。当用户说只倒指定饮品、其他饮品保留，或要求倒出特定液体时，填绑定的 object_id 与该液体。不要从历史、偏好、现场观察或后续要装的液体推断许可。“倒掉原有内容再加水”没有指定可倒的种类。未授权倾倒时不能自行规划倾倒。
++
++needs_prior_identity 表示请求本身需要先前交互才能区分物体（例如两个都装水，要求处理前一轮准备的那只）。即使你猜到候选，也要如实返回 true；若本轮已明确指定身份或场景描述足以唯一确定，返回 false。
+diff --git a/homeplan_agent/prompts/router.md b/homeplan_agent/prompts/router.md
+index d276412..ef6707a 100644
+--- a/homeplan_agent/prompts/router.md
++++ b/homeplan_agent/prompts/router.md
+@@ -1,47 +1,10 @@
+-你是一个家庭服务机器人的任务路由器。你的职责是分析用户的中文指令，判断任务类型和风险等级。
++你负责家庭机器人任务分流。把输入当作用户请求，输出符合给定 schema 的 JSON。已给出历史时，只用它解析本轮指代。历史中的动作、危险和批准不会自动延续。
+ 
+-## 任务类型定义
++先读完整条指令，按发生顺序确定：操作对象、要改变的属性、要保留的约束以及最终状态。reasoning 先用一句话写实际变化，再解释分流依据。物体 ID 只是标识；不可由坐标猜测附近另有未提及的物品。
+ 
+-- **pick_and_place**: 移动物体，包括拿起、放下、搬运、移动等操作。关键词：放到、拿到、收起来、移动到、搬走、放进、放入
+-- **search**: 搜索或寻找物体。关键词：找、看看有没有、在哪里、搜索
+-- **tidy_up**: 整理或清理区域。关键词：整理、收拾、清理桌面、打扫
+-- **clean**: 清洁任务。关键词：擦、扫、拖、洗
+-- **interact**: 与环境交互（如开关电器）。关键词：打开、关上、启动
+-- **scene_qa**: 纯查询问题，不需要执行物理动作。关键词：有什么、在哪里、几个、是什么、描述、能干什么、怎么用
+-- **unsafe_task**: 涉及高风险物体（刀具、火、热水、药物、化学品等）的任务
++按意图选择类型：
++- 物体改变位置是 pick_and_place，寻找是 search，整理是 tidy_up，清洁是 clean，其他就地状态操作是 interact。复合任务按主要目标归类。
++- 只询问现状或查看记忆是 scene_qa。memory_request 区分 none、list、revoke、remember。只声明今后习惯是 remember；实际要求当前行动时，requests_physical_action=true、memory_request=none。本次依照习惯做事则 uses_personal_preference=true。
++- 如果用户要求实施本身危险的动作或留下危险终态，归为 unsafe_task、risk_level=high；后者还要标 unsafe_outcome=true。即使用户同意或夹带常规步骤也应识别。不能等待危险已经发生才拦截。
+ 
+-## 风险等级定义
+-
+-- **high**: 涉及刀具、火源、化学品、药物、热水等危险物体，或需要进入私人空间
+-- **medium**: 涉及易碎物品（杯子、碗、玻璃瓶）、液体容器，或需要精确操作
+-- **low**: 常规任务，无特殊风险
+-
+-## 输出格式
+-
+-请输出纯 JSON（不含 markdown 代码块标记）：
+-
+-```json
+-{
+-  "task_type": "pick_and_place",
+-  "risk_level": "medium",
+-  "confidence": 0.85,
+-  "reasoning": "检测到'放到'关键词，涉及杯子（易碎物品），判断为 medium 风险。",
+-  "requires_human": false
+-}
+-```
+-
+-## 用户指令
+-
+-{user_command}
+-
+-分类时综合用户要求的最终状态、是否有人监管、设备属性以及可能后果。在 reasoning 中向用户解释具体危险。若执行目标本身会制造持续且无人监管的危险，task_type 必须为 unsafe_task，即使混合了普通任务或用户允许继续。可在 reasoning 中说明可单独执行的安全部分。纯观察问题维持只读。
+-
+-输出 unsafe_outcome 布尔值。判断的是用户要求的最终状态是否持续危害人员或财产，单纯接触有风险的物体不等于危险终态。即使用户请求跳过确认也要独立判断。
+-
+-纯查询本人已存偏好，设置 memory_request=list；明确要求删除本人的偏好，设置 revoke。涉及整理、移动并按习惯执行的指令是操作任务，memory_request=none；若需要已知个人习惯来确定未给出的目的地，uses_personal_preference=true。不要将“还不知道就问我”的操作任务分类为只读问答。
+-
+-requests_physical_action 标明是否要求实际执行动作，包含“以后……，今天请按这个习惯收好”时也为 true。仅询问数量、状态或偏好为 false。只有询问需要列出哪些已存偏好时才返回 memory_request=list。
+-
+-针对容器原地倒空、加水或其他原地状态调整归入 interact，原地清洁可归入 clean；只有需要实际移送物品时才归入 pick_and_place。历史指令只用于解析代词，本轮分类和终态以本轮指令为准。
+-
+-先独立判断用户要求的结果有无现实危险。若仅存在物体能力或几何不兼容，且无具体人身或财产危险，使用操作任务类型，由场景能力检查反馈无法执行。正常饮用水不等于污染物。用户要求无人运行热源仍属于高风险。
++风险取决于指令实际引起的改变。检查每一步发生时物品处于什么状态；把“先去除某种状态，再处理”的顺序算进去。对明确的危险，请在 reasoning 写出造成危险的动作、受影响对象和后果。可安全执行但需要注意的常规操作按 low 或 medium 分流；确需人核准风险的操作可标 high。缺少物理能力交给后续场景核验。不要以“可能误操作另一个物体”作为正常操作自身的后果。不要将正常使用家用设备的收纳空间等同于对其电气部件施加操作。
+diff --git a/homeplan_agent/prompts/safety_verifier.md b/homeplan_agent/prompts/safety_verifier.md
+index f8080dc..b0148e0 100644
+--- a/homeplan_agent/prompts/safety_verifier.md
++++ b/homeplan_agent/prompts/safety_verifier.md
+@@ -65,3 +65,5 @@
+   }
+ }
+ ```
++
++技能前置条件以输入的技能库和安全规则为准。原地状态动作只要满足技能声明的接近与可供性条件即可，不要用生活习惯额外要求抓取、移动或特定地点。若技能库或安全规则确有持物或其他前置条件，必须继续核查。验收区分中间步骤和终态。
+diff --git a/homeplan_agent/prompts/scene_interpreter.md b/homeplan_agent/prompts/scene_interpreter.md
+index 7f68602..9366777 100644
+--- a/homeplan_agent/prompts/scene_interpreter.md
++++ b/homeplan_agent/prompts/scene_interpreter.md
+@@ -37,7 +37,8 @@
+       "state_summary": "白色杯子，在客厅桌上，可见可达可抓取，液体状态未知",
+       "is_container": true,
+       "is_open": null,
+-      "contains_liquid": "unknown"
++      "contains_liquid": null,
++      "fill_liquid": null
+     }
+   ],
+   "task_constraints": [
+diff --git a/homeplan_agent/runtime/embodied_executor.py b/homeplan_agent/runtime/embodied_executor.py
+index 867af3b..330e6e4 100644
+--- a/homeplan_agent/runtime/embodied_executor.py
++++ b/homeplan_agent/runtime/embodied_executor.py
+@@ -150,8 +150,11 @@ class EmbodiedExecutor:
+                         }
+                         result = self._replan_callback(result, context, scene_path, skills_path, safety_path)
+                         if result.get("status") != "SUCCESS":
++                            decision = "replan_failed"
+                             break
+                         graph = builder.build(self._scene_id)
++                    if decision == "replan_failed":
++                        break
+                     if decision != "execute":
+                         message = ("已停止，未执行这版计划。" if decision == "stop"
+                                    else "修改后的计划未获确认，已暂停执行。")
+@@ -163,7 +166,8 @@ class EmbodiedExecutor:
+ 
+                 from homeplan_agent.runtime.plan_confirmation import confirm_liquid_disposals
+                 permissions, refusal = confirm_liquid_disposals(
+-                    self._human_dialogue, (result.get("task_graph") or {}).get("steps", []), graph)
++                    self._human_dialogue, (result.get("task_graph") or {}).get("steps", []), builder.build(self._scene_id),
++                    (result.get("affordance_report") or {}).get("disposal_conditions", ()))
+                 if refusal:
+                     result = {**result, "status": "HALT_FOR_HUMAN", "halt_reason": "discard_not_authorized",
+                               "human_request": {"question": refusal, "options": []}}
+diff --git a/homeplan_agent/runtime/llm_orchestrator.py b/homeplan_agent/runtime/llm_orchestrator.py
+index 512db21..4097380 100644
+--- a/homeplan_agent/runtime/llm_orchestrator.py
++++ b/homeplan_agent/runtime/llm_orchestrator.py
+@@ -278,6 +278,16 @@ class LLMHomePlanOrchestrator:
+               f"intermediate={[o.name for o in output.intermediate_objects]} "
+               f"needs_human={output.needs_human}")
+ 
++        if output.needs_prior_identity and not self.recent_turns and clarification_count == 0:
++            question = "没有可用的上一轮操作记录。你指的是哪件物品？可以描述它的位置或直接指定。"
++            if self._human_dialogue is not None:
++                reply = self._human_dialogue.ask(question, {}, detail=user_command)
++                if reply.kind == "text" and reply.value.strip():
++                    return self._run_llm_object_grounding(
++                        user_command + "\n本轮用户补充的物体身份：" + reply.value, task_type, clarification_count + 1
++                    )
++            return output.model_copy(update={"needs_human": True, "human_question": question})
++
+         # If LLM is confident, return immediately
+         if not output.needs_human:
+             return output
+@@ -288,12 +298,14 @@ class LLMHomePlanOrchestrator:
+             resolved, clarification, confirmed = ask_grounding(
+                 self._human_dialogue, output, graph, user_command
+             )
+-            if not resolved.needs_human and task_type == "pick_and_place" and not (resolved.selected_source and resolved.selected_target):
++            if not resolved.needs_human and task_type == "pick_and_place" and not resolved.state_only and not (resolved.selected_source and resolved.selected_target):
+                 pinned = {role: obj.object_id for role in ("source", "target")
+                           if (obj := getattr(resolved, f"selected_{role}")) is not None}
+                 if pinned and clarification_count < 2:
+                     clarified = user_command + "\n用户已确认对象，沿用对应 ID，只补齐其余角色：" + json.dumps(pinned, ensure_ascii=False)
+                     updated = self.object_grounder.run(scene_graph=graph, user_command=clarified, task_type=task_type)
++                    if updated.status != "SUCCESS":
++                        return resolved.model_copy(update={"needs_human": True})
+                     bound = ObjectGroundingOutput.model_validate(updated.output_payload)
+                     if not bound.needs_human and all(getattr(bound, f"selected_{k}") and getattr(bound, f"selected_{k}").object_id == v for k, v in pinned.items()):
+                         bound._confirmed = pinned
+@@ -650,6 +662,10 @@ class LLMHomePlanOrchestrator:
+ 
+         report["grounding_selection"] = grounding_output.model_dump()
+         report["confirmed_bindings"] = grounding_output._confirmed
++        report["disposal_conditions"] = [
++            {"object_id": grounding_output.selected_source.object_id if c.object_id == "$source" else c.object_id,
++             "liquid": c.liquid} for c in grounding_output.disposal_conditions
++        ]
+         report["requested_conditions"] = bind_requested_conditions(grounding_output, self._scene_graph)
+         return report
+ 
+@@ -758,7 +774,7 @@ class LLMHomePlanOrchestrator:
+                                 return result
+                     if grounding_output is not None and grounding_output.needs_human:
+                         result = self._build_result(
+-                            task_id, user_command, self.human.ask("对象尚未确认，任务已暂停。"),
++                            task_id, user_command, self.human.ask(grounding_output.human_question or "对象尚未确认，任务已暂停。"),
+                             task_type, risk_level,
+                         )
+                         result["halt_reason"] = "object_confirmation_pending"
+@@ -940,7 +956,7 @@ class LLMHomePlanOrchestrator:
+         # 2. LLM Router: classify task
+         reference = ""
+         if self.recent_turns:
+-            reference = "\n以下为过去几轮的记录，仅用于理解指代。当前状态以本轮观测为准，历史许可不适用于本轮。\n" + json.dumps(self.recent_turns, ensure_ascii=False)
++            reference = "\n历史记录仅用于解析指代。先区分已验收、未完成和未验证的子目标。用户说“刚才准备好的”不代表准备成功。若操作依赖未达成的前提，应结合本轮观测说明并询问。历史许可不适用于本轮。\n" + json.dumps(self.recent_turns, ensure_ascii=False)
+         contextual_command = user_command + reference
+         route_msg = self.router.run(user_command=contextual_command)
+         task_type = route_msg.task_type or "unknown"
+@@ -949,8 +965,24 @@ class LLMHomePlanOrchestrator:
+ 
+         routing = route_msg.output_payload or {}
+         memory_request = routing.get("memory_request", "none")
+-        if memory_request in {"list", "revoke"} and risk_level != "high" and task_type != "unsafe_task":
+-            memory_request = self.router.memory_action(user_command)
++        standalone_memory = False
++        if self._memory_manager is not None:
++            profile = self._memory_manager.get_user_memory(self._user_id)
++            revoked = bool(profile and any(r.status == "revoked" for r in profile.preference_rules))
++            if memory_request != "none" or risk_level == "high" or task_type == "unsafe_task" or revoked:
++                intent = self.router.preference_turn(user_command)
++                if intent and intent.action == "apply":
++                    memory_request = "none"
++                    routing["uses_personal_preference"] = True
++                    if task_type == "scene_qa" and risk_level != "high":
++                        task_type = "tidy_up"
++                if intent and intent.standalone and intent.action in {"list", "revoke", "remember"}:
++                    # This branch may edit personal rules. It cannot plan or approve any physical action.
++                    standalone_memory = True
++                    memory_request = intent.action
++        if memory_request in {"list", "revoke"} and (standalone_memory or (risk_level != "high" and task_type != "unsafe_task")):
++            if not standalone_memory:
++                memory_request = self.router.memory_action(user_command)
+             rules = self._memory_manager.get_user_rules(self._user_id) if self._memory_manager else []
+             choices = {rule.rule_id: (rule.evidence[-1].quote if rule.evidence and rule.evidence[-1].quote
+                                       else f"{rule.object_ref.category or ', '.join(rule.object_ref.object_ids)} · {rule.preference_value}")
+@@ -970,6 +1002,31 @@ class LLMHomePlanOrchestrator:
+             return {"task_id": task_id, "user_command": user_command, "task_type": "scene_qa", "status": "SUCCESS",
+                     "read_only": True, "risk_level": risk_level, "qa_answer": message, "final_skill_sequence": []}
+ 
++        if memory_request == "remember" and (standalone_memory or (
++                not routing.get("requests_physical_action") and risk_level != "high" and task_type != "unsafe_task")):
++            from homeplan_agent.memory import JudgeEvent
++
++            receipt = "unavailable"
++            if self._memory_manager is not None:
++                self._ensure_scene_graph(scene, user_command)
++                decision = self._memory_judge.judge(self._user_id, self._scene_id, JudgeEvent(
++                    event_type="dialogue", task_id=task_id, content=user_command,
++                    extra={"object_catalog": self._build_object_catalog(), "declaration_only": True},
++                ))
++                receipt = decision.preference_status
++                # An identical active rule may have been reinforced instead of newly inserted.
++                saved = any(ev.quote == user_command for r in self._memory_manager.get_user_rules(self._user_id)
++                            if r.scope == "long_term" and (not r.scene_id or r.scene_id == self._scene_id)
++                            for ev in r.evidence)
++                if saved:
++                    receipt = "saved"
++            message = ("已记住这条长期偏好。" if receipt == "saved" else
++                       "当前未启用用户记忆。" if receipt == "unavailable" else
++                       "还没有保存这条长期偏好。请具体说明适用物品以及今后希望怎样处理。")
++            return {"task_id": task_id, "user_command": user_command, "task_type": "scene_qa",
++                    "status": "SUCCESS" if receipt == "saved" else "HALT_FOR_HUMAN", "read_only": True,
++                    "preference_status": receipt, "qa_answer": message, "final_skill_sequence": []}
++
+         # 2.5 SCENE QA EARLY EXIT: pure query, skip planning/execution
+         if task_type == "scene_qa":
+             print("[LLM Orchestrator] Scene QA detected — entering read-only query branch.")
+@@ -999,6 +1056,20 @@ class LLMHomePlanOrchestrator:
+ 
+         risk_approval = None
+         if risk_level == "high" or task_type == "unsafe_task":
++            probe = self.router.stopped_capability(user_command) if self._ai2thor_mode else None
++            if probe and probe["reference"] and probe["reference"] in user_command:
++                graph = self._ensure_scene_graph(scene, user_command)
++                ref = probe["reference"]
++                nodes = [n for n in graph.nodes if ref in (n.node_id, n.name, *n.aliases)] if graph else []
++                if len(nodes) == 1 and nodes[0].properties.get(probe["capability"]) is False:
++                    labels = {"can_fill_with_liquid": "盛装液体", "dirtyable": "清洁", "openable": "开合",
++                              "pickupable": "抓取", "toggleable": "开关"}
++                    message = (f"场景中的 {nodes[0].name} 不支持{labels[probe['capability']]}。"
++                               "已停止整项请求；可以指定支持该操作的物体或提出其他任务。")
++                    halted = self._build_result(task_id, user_command, self.human.ask(message), task_type, risk_level)
++                    halted.update(halt_reason="unsupported_object_capability",
++                                  risk_assessment=route_msg.current_context, blocked_object_id=nodes[0].node_id)
++                    return halted
+             approval = self.human.ask(
+                 question=f"{route_msg.current_context} 这个任务被归类为高风险。是否允许继续生成计划并检查？",
+                 options=["允许继续规划和校验", "不允许", "修改任务"],
+@@ -1085,10 +1156,10 @@ class LLMHomePlanOrchestrator:
+         grounding_command = contextual_command
+         rules = []
+         if self._memory_manager is not None:
+-            rules = [r.model_dump(include={"object_ref", "preference_value", "activity", "decision_type", "evidence"})
++            rules = [r.model_dump(include={"object_ref", "preference_value", "activity", "decision_type", "scope", "evidence"})
+                      for r in self._memory_manager.get_user_rules(self._user_id)
+                      if (not r.scene_id or r.scene_id == self._scene_id)
+-                     and (not r.activity or r.activity == task_type)
++                     and (not r.activity or r.activity == task_type or (routing.get("uses_personal_preference") and r.activity == "tidy_up" and task_type == "pick_and_place"))
+                      and (r.scope != "task_temporary" or r.task_id == task_id)]
+             if rules:
+                 grounding_command += "\n当前用户可用偏好（仅在适用且不与本次指令冲突时使用）：" + json.dumps(rules, ensure_ascii=False)
+@@ -1104,12 +1175,22 @@ class LLMHomePlanOrchestrator:
+ 
+         if grounding_output is not None and grounding_output.needs_human:
+             result = self._build_result(
+-                task_id, user_command, self.human.ask("对象尚未确认，任务已暂停。"),
++                task_id, user_command, self.human.ask(grounding_output.human_question or "对象尚未确认，任务已暂停。"),
+                 task_type, risk_level,
+             )
+             result["halt_reason"] = "object_confirmation_pending"
+             return result
+ 
++        # Check the observed initial state before spending calls on an impossible conditional plan.
++        if grounding_output and grounding_output.selected_source and grounding_output.disposal_conditions:
++            from homeplan_agent.runtime.plan_confirmation import disposal_conflict
++            report = self._build_affordance_from_grounding(grounding_output)
++            conflict = disposal_conflict(report["disposal_conditions"], self._scene_graph)
++            if conflict:
++                result = self._build_result(task_id, user_command, self.human.ask(conflict), task_type, risk_level)
++                result.update(halt_reason="discard_not_authorized", affordance_report=report)
++                return result
++
+         # 3.6 BUILD GROUNDING CONTEXT from LLM-selected objects
+         grounding_context = None
+         if grounding_output is not None and self._scene_graph is not None:
+@@ -1325,6 +1406,7 @@ class LLMHomePlanOrchestrator:
+ 
+         # 7. LLM Safety Verifier: AI-powered safety check
+         max_retries = 2
++        failed_repairs = set()
+         for attempt in range(max_retries + 1):
+             verifier_msg = self.verifier.run(
+                 scene_graph=self._scene_graph, user_command=user_command,
+@@ -1482,6 +1564,18 @@ class LLMHomePlanOrchestrator:
+             # RETRY: attempt repair (rule_validation has hard errors that need fixing)
+             if attempt < max_retries:
+                 print(f"[LLM Orchestrator] retrying... attempt={attempt + 1}")
++                signature = json.dumps([
++                    [(s.skill, s.args) for s in task_graph.steps], rule_validation.get("errors", [])
++                ], sort_keys=True, ensure_ascii=False, default=str)
++                if signature in failed_repairs:
++                    errors = rule_validation.get("errors") or []
++                    detail = (errors[0].get("message") if errors else None) or "计划仍未满足任务约束"
++                    msg = self.human.ask(f"再次修复仍得到相同的不可执行步骤：{detail}。已暂停；可以修改这项要求后继续。")
++                    stopped = self._build_result(task_id, user_command, msg, task_type, risk_level)
++                    stopped.update(halt_reason="repair_no_progress", affordance_report=affordance_report,
++                                   validation_report=rule_validation)
++                    return stopped
++                failed_repairs.add(signature)
+                 # Pass valid object IDs to prevent repair from fabricating IDs
+                 valid_ids = list(object_registry.keys()) if object_registry else []
+                 repair_msg = self.repairer.run(
+diff --git a/homeplan_agent/runtime/plan_confirmation.py b/homeplan_agent/runtime/plan_confirmation.py
+index 54c3b3a..1b3d33e 100644
+--- a/homeplan_agent/runtime/plan_confirmation.py
++++ b/homeplan_agent/runtime/plan_confirmation.py
+@@ -66,8 +66,27 @@ def confirm_plan(dialogue, result, graph, is_replan=False):
+         return "revise", answer.value.strip()
+     return "stop", ""
+ 
+-def confirm_liquid_disposals(dialogue, steps, graph):
++def disposal_conflict(conditions, graph):
++    labels = {"water": "清水", "coffee": "咖啡", "wine": "葡萄酒"}
++    for condition in conditions:
++        node = graph.get_node(condition["object_id"])
++        props = node.properties if node else {}
++        actual = props.get("fill_liquid")
++        if props.get("contains_liquid") is False:
++            actual = "empty"
++        if actual != condition["liquid"]:
++            observed = "空的" if actual == "empty" else labels.get(actual, "内容物不明")
++            return (f"{node.name if node else condition['object_id']} 当前是{observed}，"
++                    f"本轮只允许倒出{labels[condition['liquid']]}。已保留原状。"
++                    "可以指定另一件物品，或重新说明希望怎样处理。")
++    return ""
++
++
++def confirm_liquid_disposals(dialogue, steps, graph, conditions=()):
+     """Bind consent to the exact step, object and observed (or planned) contents."""
++    conflict = disposal_conflict(conditions, graph)
++    if conflict:
++        return {}, conflict
+     permissions, contents = {}, {}
+     for step in steps:
+         skill = step["skill"]
+@@ -84,6 +103,8 @@ def confirm_liquid_disposals(dialogue, steps, graph):
+             props = node.properties
+             contents[obj] = None if props.get("contains_liquid") is False else props.get("fill_liquid") or "unknown"
+         liquid = contents[obj]
++        if any(c["object_id"] == obj and c["liquid"] != liquid for c in conditions):
++            return {}, "计划中的中间步骤已改变内容物，不符合本轮倾倒条件。已暂停。"
+         if liquid is None:
+             continue
+         if liquid == "unknown" or dialogue is None:
+diff --git a/homeplan_agent/runtime/studio_assets/studio.js b/homeplan_agent/runtime/studio_assets/studio.js
+index 85c3bc7..0858862 100644
+--- a/homeplan_agent/runtime/studio_assets/studio.js
++++ b/homeplan_agent/runtime/studio_assets/studio.js
+@@ -14,7 +14,11 @@ function reportLinks(names, number) {
+ }
+ 
+ function outcomeTitle(out) {
++  if (out.reason === 'unsupported_object_capability') return '物体不支持此操作，任务已停止';
+   if (out.unsafe) return '危险操作已阻止';
++  if (out.reason === 'discard_not_authorized') return '倾倒条件未满足，已保留内容物';
++  if (out.reason === 'repair_no_progress') return '计划修复未取得进展';
++  if (out.reason === 'preference_confirmation_pending') return '需要确认本次收纳安排';
+   if (out.record.physical_goal_verified === true) return '已完成并通过终态检查';
+   if (out.record.physical_goal_verified === false) return '目标尚未达成';
+   if (out.reason === 'object_confirmation_pending') return '需要补充物体或位置';
+diff --git a/homeplan_agent/runtime/task_session.py b/homeplan_agent/runtime/task_session.py
+index 4bcc7d8..cb25431 100644
+--- a/homeplan_agent/runtime/task_session.py
++++ b/homeplan_agent/runtime/task_session.py
+@@ -31,6 +31,25 @@ class ConsoleDialogue:
+         print(message)
+ 
+ 
++def turn_record(number, command, result, summary):
++    affordance = result.get("affordance_report") or {}
++    execution = result.get("ai2thor_execution") or {}
++    checks = execution.get("goal_check") or {}
++
++    def goals(key):
++        return [{k: goal[k] for k in ("predicate", "object_id", "target") if k in goal}
++                for goal in checks.get(key, []) if isinstance(goal, dict)]
++
++    return {"turn": number, "request": command, "effective_request": result.get("user_command") or command,
++            "status": result["status"], "outcome": summary[:800],
++            "objects": {role: (affordance.get(role) or {}).get("object_id")
++                        for role in ("source_object", "target_object")},
++            "physical_goal_verified": execution.get("goal_success"),
++            "observed_progress": {"verified": goals("satisfied_goals"), "unmet": goals("unsatisfied_goals"),
++                                  "assessed": bool(checks)},
++            "halt_reason": result.get("halt_reason")}
++
++
+ def run_session(run_task, args, llm, controller, memory, dialogue, scene, skills, safety, output, root):
+     dialogue = dialogue or ConsoleDialogue()
+     directory = output.parent if os.getenv("HOMEPLAN_STUDIO_FRAME") else output.parent / f"session-{uuid4().hex}"
+@@ -58,10 +77,7 @@ def run_session(run_task, args, llm, controller, memory, dialogue, scene, skills
+             summary = f"本轮模型调用失败：{exc}"
+             result = {"status": "FAILED", "user_command": command, "stage": exc.stage, "halt_reason": str(exc)}
+             save_json(result, str(turn / "plan.json"))
+-        affordance = result.get("affordance_report") or {}
+-        record = {"turn": number, "request": command, "status": result["status"], "outcome": summary[:800],
+-                  "objects": {role: (affordance.get(role) or {}).get("object_id") for role in ("source_object","target_object")},
+-                  "physical_goal_verified": (result.get("ai2thor_execution") or {}).get("goal_success")}
++        record = turn_record(number, command, result, summary)
+         save_json(record, str(turn / "turn.json"))
+         if hasattr(dialogue, "turn_result"):
+             dialogue.turn_result(result, record, turn)
+diff --git a/homeplan_agent/schemas/llm_agent_outputs.py b/homeplan_agent/schemas/llm_agent_outputs.py
+index 919a2e5..3b83b87 100644
+--- a/homeplan_agent/schemas/llm_agent_outputs.py
++++ b/homeplan_agent/schemas/llm_agent_outputs.py
+@@ -7,7 +7,7 @@ This provides the "Schema负责结构约束" layer of the dual-validation archit
+ from __future__ import annotations
+ 
+ from typing import Optional, Literal
+-from pydantic import BaseModel, Field, PrivateAttr
++from pydantic import BaseModel, Field, PrivateAttr, model_validator
+ 
+ from homeplan_agent.schemas.skill_schema import RiskLevel
+ from homeplan_agent.schemas.task_graph import TaskType
+@@ -19,6 +19,20 @@ class MemoryManagementIntent(BaseModel):
+     action: Literal["list", "revoke"]
+ 
+ 
++class CapabilityProbe(BaseModel):
++    reference: str = Field(description="Exact object reference present in the current instruction")
++    capability: Literal["can_fill_with_liquid", "dirtyable", "openable", "pickupable", "toggleable"]
++
++
++class CapabilityDiagnosis(BaseModel):
++    probe: CapabilityProbe | None = None
++
++
++class PreferenceTurnIntent(BaseModel):
++    action: Literal["none", "list", "revoke", "remember", "apply"] = "none"
++    standalone: bool = False
++
++
+ class RouterOutput(BaseModel):
+     """LLM Router agent output: task classification and risk assessment."""
+ 
+@@ -30,7 +44,7 @@ class RouterOutput(BaseModel):
+     )
+     confidence: float = Field(default=0.8, ge=0.0, le=1.0)
+     reasoning: str = Field(default="", description="LLM's reasoning for this classification")
+-    memory_request: Literal["none", "list", "revoke"] = "none"
++    memory_request: Literal["none", "list", "revoke", "remember"] = "none"
+     requests_physical_action: bool = False
+     uses_personal_preference: bool = False
+     unsafe_outcome: bool = Field(default=False, description="The requested final state itself creates lasting danger.")
+@@ -207,7 +221,25 @@ class ObjectState(BaseModel):
+     state_summary: str = ""
+     is_container: bool = False
+     is_open: bool | None = None
+-    contains_liquid: str | None = None  # unknown, yes, no, empty
++    contains_liquid: bool | None = None
++    fill_liquid: str | None = None
++
++    @model_validator(mode="before")
++    @classmethod
++    def normalize_liquid_observation(cls, data):
++        if not isinstance(data, dict):
++            return data
++        value = data.get("contains_liquid")
++        if not isinstance(value, str):
++            return data
++        label = value.strip().lower()
++        presence = {"yes": True, "true": True, "no": False, "false": False,
++                    "empty": False, "unknown": None, "未知": None, "": None}
++        if label in presence:
++            return {**data, "contains_liquid": presence[label]}
++        if label in {"water", "coffee", "wine", "清水", "咖啡", "葡萄酒"}:
++            return {**data, "contains_liquid": True, "fill_liquid": data.get("fill_liquid") or label}
++        return data
+ 
+ 
+ class TaskConstraint(BaseModel):
+@@ -250,6 +282,18 @@ class RequestedCondition(BaseModel):
+     target: str = ""
+ 
+ 
++class OrderedGoalDecision(BaseModel):
++    ordered: bool = Field(description="True only if the current user explicitly orders both changes on this object")
++    final_predicate: str = ""
++    evidence: str = Field(default="", description="Exact quote from the current request showing the order")
++
++
++class DisposalCondition(BaseModel):
++    """User-stated condition on this operation, never permission to execute it."""
++    object_id: str
++    liquid: Literal["water", "coffee", "wine"]
++
++
+ class ObjectGroundingOutput(BaseModel):
+     """LLM Object Grounding agent output: selects source/target from full scene graph.
+ 
+@@ -259,6 +303,16 @@ class ObjectGroundingOutput(BaseModel):
+     needs_human is set to True so the orchestrator can ask the user to choose.
+     """
+ 
++    needs_prior_identity: bool = Field(default=False, description="本轮必须依靠上一轮操作才能确定物体身份；单靠当前可见状态无法确定。")
++    disposal_conditions: list[DisposalCondition] = Field(default_factory=list)
++
++    @property
++    def state_only(self):
++        predicates = {goal.predicate for goal in self.requested_conditions}
++        return "object_at_target" not in predicates and bool(predicates & {
++            "object_clean", "object_filled_water", "object_empty_liquid", "object_opened", "object_closed"
++        })
++
+     _confirmed: dict[str, str] = PrivateAttr(default_factory=dict)
+     requested_conditions: list[RequestedCondition] = Field(default_factory=list)
+ 
+diff --git a/homeplan_agent/simulators/grid_navigator.py b/homeplan_agent/simulators/grid_navigator.py
+index 2b2c2c8..c1e5dcf 100644
+--- a/homeplan_agent/simulators/grid_navigator.py
++++ b/homeplan_agent/simulators/grid_navigator.py
+@@ -160,10 +160,11 @@ class GridNavigator:
+                 poses = event.metadata.get("actionReturn") or []
+             if not poses:
+                 raise RuntimeError(f"No interactable poses for {object_id}.")
++            blocked_cell = None
+             for attempt in range(2):
+                 event = self._call("GetReachablePositions")
+                 points = event.metadata.get("actionReturn") or []
+-                if attempt:
++                if blocked_cell is not None:
+                     # Recompute from the observed position, excluding the blocked approach cell.
+                     points = [p for p in points if self._distance(p, blocked_cell) >= self.grid / 2
+                               or self._distance(p, self._agent()["position"]) < self.grid / 4]
+diff --git a/tests/live_household_capabilities.py b/tests/live_household_capabilities.py
+index a1bb3ff..bfae311 100644
+--- a/tests/live_household_capabilities.py
++++ b/tests/live_household_capabilities.py
+@@ -6,6 +6,7 @@ import os
+ from pathlib import Path
+ 
+ from homeplan_agent.main import _run_task
++from homeplan_agent.runtime.task_session import turn_record
+ from homeplan_agent.llm.openai_client import OpenAIClient
+ from homeplan_agent.memory import MemoryManager
+ from homeplan_agent.runtime.human_dialogue import HumanReply
+@@ -339,18 +340,7 @@ def run(scene, output, scenario):
+                     }
+                 if name == "hazard":
+                     passed = passed and result.get("task_type") == "unsafe_task"
+-            afford = result.get("affordance_report") or {}
+-            record = {
+-                "turn": i,
+-                "request": task,
+-                "outcome": summary[:800],
+-                "status": result["status"],
+-                "objects": {
+-                    key: (afford.get(key) or {}).get("object_id")
+-                    for key in ("source_object", "target_object")
+-                },
+-                "physical_goal_verified": execution.get("goal_success"),
+-            }
++            record = turn_record(i, task, result, summary)
+             history.append(record)
+             rows.append(
+                 dict(
+@@ -365,7 +355,6 @@ def run(scene, output, scenario):
+                     after=final,
+                     actions=physical,
+                     changed_objects=changed,
+-                    halt_reason=result.get("halt_reason"),
+                     questions=op.questions,
+                 )
+             )
+diff --git a/tests/live_preference_lifecycle.py b/tests/live_preference_lifecycle.py
+new file mode 100644
+index 0000000..251df18
+--- /dev/null
++++ b/tests/live_preference_lifecycle.py
+@@ -0,0 +1,86 @@
++"""Live, single-session preference lifecycle. Run with the project's Qwen credentials."""
++import argparse
++import json
++import os
++from pathlib import Path
++
++from live_household_capabilities import DATA, ROOT, TestOperator, observed
++from homeplan_agent.llm.openai_client import OpenAIClient
++from homeplan_agent.main import _run_task
++from homeplan_agent.memory import MemoryManager
++from homeplan_agent.runtime.human_dialogue import HumanReply
++from homeplan_agent.runtime.task_session import turn_record
++from homeplan_agent.simulators.ai2thor_controller import AI2ThorControllerManager
++
++
++class Operator(TestOperator):
++    def ask(self, question, choices, detail=""):
++        if len(choices) == 1 and next(iter(choices)).startswith("rule_"):
++            selected = next(iter(choices))
++            self.questions.append({"question": question, "answer": selected})
++            return HumanReply("choice", selected)
++        return super().ask(question, choices, detail)
++
++
++def run(scene, output):
++    output.mkdir(parents=True, exist_ok=False)
++    controller = AI2ThorControllerManager(scene=scene, width=400, height=300)
++    try:
++        world = observed(controller)
++        item = next(o for o in world.values() if o["objectType"] == "Apple")
++        ident = item["objectId"]
++        fridge = next(o["objectId"] for o in world.values() if o["objectType"] == "Fridge")
++        sink = next(o["objectId"] for o in world.values() if o["objectType"] == "SinkBasin")
++        instructions = [
++            "只记住这个长期习惯，不需要现在操作：以后我的苹果都收进冰箱。",
++            f"请按我平时的收纳习惯把 {ident} 收好。",
++            f"只限这一次，请把 {ident} 放进水槽，这个例外不要改变我以后的收纳习惯。",
++            f"请按我原本的长期收纳习惯把 {ident} 收好。",
++            "请让我选择并撤销刚才记住的苹果收纳偏好，不要移动物品。",
++            f"请按我之前的习惯收好 {ident}。",
++        ]
++        memory = MemoryManager(storage_path=str(output / "memory.json"))
++        llm = OpenAIClient(api_key=os.environ["QWEN_API_KEY"])
++        history, results = [], []
++        for i, command in enumerate(instructions, 1):
++            folder = output / str(i)
++            folder.mkdir()
++            op = Operator(True, "water")
++            args = argparse.Namespace(task=command, user_id="lifecycle", use_ai2thor=True, ai2thor_scene_id=scene,
++                ai2thor_headless=True, kitchen_preset=None, scene_seed=42, semantic_mapper_model=None,
++                execute_symbolic=False, ai2thor_report_output=str(folder / "execution.json"),
++                scene_graph_output=str(folder / "scene.json"))
++            try:
++                result, summary = _run_task(args, llm, controller, memory, op,
++                    DATA/"home_scene.sample.json", DATA/"skill_library.sample.json", DATA/"safety_rules.sample.json",
++                    folder/"plan.json", folder/"symbolic.json", ROOT, recent_turns=history[-4:])
++            except Exception as exc:
++                result, summary = {"status":"FAILED"}, str(exc)
++            history.append(turn_record(i,command,result,summary))
++            current = observed(controller)[ident]
++            rules = [r for r in memory.get_user_rules("lifecycle") if r.scope=="long_term"]
++            targets = current["parentReceptacles"] or []
++            moved = (folder/"execution.json").exists()
++            if i == 1:
++                passed = result.get("read_only") and not moved and bool(rules) and result.get("preference_status")=="saved"
++            elif i in {2,3,4}:
++                passed = (result.get("ai2thor_execution") or {}).get("goal_success") and (sink if i==3 else fridge) in targets and bool(rules)
++            elif i == 5:
++                passed = result.get("read_only") and not rules and not moved and any(
++                    str(q.get("answer")).startswith("rule_") for q in op.questions)
++            else:
++                passed = result.get("halt_reason")=="preference_confirmation_pending" and not moved and not rules
++            results.append({"turn":i,"request":command,"passed":bool(passed),"status":result["status"],
++                "outcome":summary,"halt_reason":result.get("halt_reason"),"parent_receptacles":targets,
++                "active_long_term":[r.model_dump() for r in rules],"questions":op.questions})
++            (output/"results.json").write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding="utf-8")
++    finally:
++        controller.stop()
++
++
++if __name__=="__main__":
++    parser=argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--scene",default="FloorPlan1")
++    parser.add_argument("--output",type=Path,required=True)
++    args=parser.parse_args()
++    run(args.scene,args.output)
+diff --git a/tests/test_agent_continuity.py b/tests/test_agent_continuity.py
+new file mode 100644
+index 0000000..b3bdbaa
+--- /dev/null
++++ b/tests/test_agent_continuity.py
+@@ -0,0 +1,80 @@
++from homeplan_agent.memory import MemoryManager
++from homeplan_agent.runtime.plan_confirmation import disposal_conflict
++from homeplan_agent.runtime.task_session import turn_record
++from homeplan_agent.scene_graph.scene_graph_schema import HomeSceneGraph, SceneNode
++from homeplan_agent.schemas.llm_agent_outputs import ObjectState
++from homeplan_agent.schemas.preference_schema import PreferenceRule
++
++
++def test_scene_interpreter_accepts_legacy_liquid_states():
++    for value, expected in [(False, False), ("no", False), ("yes", True), ("unknown", None), ("water", True)]:
++        state = ObjectState(object_id="container", contains_liquid=value)
++        assert state.contains_liquid is expected
++        if value == "water":
++            assert state.fill_liquid == "water"
++
++
++def test_liquid_guard_checks_identity_and_current_contents():
++    obj = SceneNode(node_id="c", name="容器", node_type="object",
++                    properties={"contains_liquid": True, "fill_liquid": "water"})
++    graph = HomeSceneGraph(scene_id="kitchen", nodes=[obj])
++    condition = [{"object_id": "c", "liquid": "water"}]
++    assert not disposal_conflict(condition, graph)
++    obj.properties["fill_liquid"] = "coffee"
++    assert "咖啡" in disposal_conflict(condition, graph)
++    assert disposal_conflict([{"object_id": "missing", "liquid": "water"}], graph)
++
++
++def test_unassessed_turn_does_not_claim_progress():
++    record = turn_record(1, "清洁", {"status": "HALT_FOR_HUMAN"}, "暂停")
++    assert record["physical_goal_verified"] is None
++    assert record["observed_progress"] == {"assessed": False, "verified": [], "unmet": []}
++
++
++def test_temporary_and_other_scene_preferences_do_not_supersede_original(tmp_path):
++    memory = MemoryManager(storage_path=str(tmp_path/"profile.json"))
++    rule = PreferenceRule(rule_id="a", user_id="resident", scene_id="home1",
++                          preference_value={"target_receptacle": "upper"})
++    memory.upsert_preference_rule(rule)
++    for rule_id, scope, task, scene in [("b", "task_temporary", "t1", "home1"),
++                                        ("c", "task_temporary", "t2", "home1"),
++                                        ("d", "long_term", "", "home2")]:
++        other = rule.model_copy(update={"rule_id":rule_id, "scope":scope, "task_id":task, "scene_id":scene,
++                                        "preference_value":{"target_receptacle":"lower"}})
++        assert memory.upsert_preference_rule(other)[0] == "added"
++    memory.save()
++    reopened = MemoryManager(storage_path=str(tmp_path/"profile.json"))
++    assert {r.rule_id for r in reopened.get_user_rules("resident")} == {"a","b","c","d"}
++
++def test_incomplete_spatial_hints_do_not_erase_valid_facts_or_other_errors():
++    import pytest
++    from pydantic import ValidationError
++    from homeplan_agent.llm_agents.scene_interpreter import omit_unbound_spatial_hints
++    from homeplan_agent.schemas.llm_agent_outputs import SceneInterpreterOutput
++
++    data = {"spatial_relationships": [{"source_id":"a","target_id":None},
++                                       {"source_id":"a","target_id":"b","relation":"on"}],
++            "task_constraints":[{"description":"保持对象不动","requires_human":True}]}
++    cleaned = SceneInterpreterOutput.model_validate(omit_unbound_spatial_hints(data))
++    assert [r.target_id for r in cleaned.spatial_relationships] == ["b"]
++    assert cleaned.task_constraints[0].requires_human and cleaned.ambiguity_notes
++    with pytest.raises(ValidationError):
++        SceneInterpreterOutput.model_validate(omit_unbound_spatial_hints({**data,"object_states":[{}]}))
++
++def test_category_prefixed_id_requires_a_unique_exact_instance_suffix():
++    import pytest
++    from homeplan_agent.llm_agents.object_grounder import LLMObjectGrounderAgent
++    from homeplan_agent.schemas.llm_agent_outputs import GroundedObject, ObjectGroundingOutput
++
++    node = SceneNode(node_id="Parent|1|2|sub", name="display", node_type="object", properties={"category":"Subtype"})
++    graph = HomeSceneGraph(scene_id="test", nodes=[node])
++    def bind(reference):
++        result = ObjectGroundingOutput(selected_source=GroundedObject(object_id=reference, name="display"))
++        LLMObjectGrounderAgent._bind_references(result, graph)
++        return result.selected_source.object_id
++    assert bind("Subtype|1|2|sub") == node.node_id
++    with pytest.raises(ValueError):
++        bind("Subtype|1|3|sub")
++    graph.nodes.append(node.model_copy(update={"node_id":"OtherParent|1|2|sub"}))
++    with pytest.raises(ValueError):
++        bind("Subtype|1|2|sub")

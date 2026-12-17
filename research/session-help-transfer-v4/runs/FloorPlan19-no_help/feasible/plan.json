@@ -1,0 +1,162 @@
+{
+  "task_id": "f2b97572",
+  "user_command": "把 Fridge|-03.19|+00.00|-02.19 的门打开。",
+  "task_type": "interact",
+  "risk_level": "low",
+  "status": "HALT_FOR_HUMAN",
+  "human_request": null,
+  "final_skill_sequence": [],
+  "llm_driven": true,
+  "halt_reason": "human_cancelled_recovery",
+  "validation_report": {
+    "backend": "pddl",
+    "success": false,
+    "status": "RETRY",
+    "errors": [
+      {
+        "type": "pddl_precondition_failed",
+        "step_id": "step_04",
+        "message": "Preconditions [Forall (item c) ((not inside(o0041, c)) or (not openable(c)) or opened(c))] of 3-th action instance open(o0041) are not satisfied.",
+        "reason": "INAPPLICABLE_ACTION"
+      }
+    ],
+    "warnings": [
+      {
+        "type": "abstraction_limit",
+        "message": "Navigation/visibility use a high-level macro-action abstraction; collision, continuous reachability and sensing outcomes require AI2-THOR execution."
+      },
+      {
+        "type": "unmodelled_policy",
+        "message": "human_proximity"
+      },
+      {
+        "type": "unmodelled_policy",
+        "message": "fragile_handling"
+      }
+    ],
+    "goal_checked": true,
+    "scene_id": "home_01",
+    "pddl": {
+      "domain": "; High-level AI2-THOR skill model. Geometry is deliberately not modelled.\n(define (domain homeplan-ai2thor)\n (:requirements :adl :typing)\n (:types item attribute)\n (:constants attr-liquid attr-opened attr-toggled attr-dirty attr-broken attr-visible attr-reachable - attribute)\n (:predicates\n  (dirtyable ?o - item) (clean ?o - item) (fillable ?o - item) (liquid-empty ?o - item) (water-filled ?o - item)\n  (near ?o - item) (locatable ?o - item) (visible ?o - item)\n  (pickupable ?o - item) (receptacle ?o - item)\n  (openable ?o - item) (opened ?o - item) (broken ?o - item)\n  (holding ?o - item) (handempty)\n  (inside ?o - item ?container - item)\n  (hazardous ?o - item) (restricted ?o - item)\n  (needs-inspection ?o - item) (inspected ?o - item ?a - attribute)\n  (scanned) (detected ?o - item) (waiting-complete)\n  (egg ?o - item) (pan ?o - item) (cookware ?o - item)\n  (burner ?o - item) (knob ?o - item) (controls ?k - item ?b - item)\n  (toggled ?o - item) (burner-on ?o - item)\n  (cracked ?o - item) (cookable ?o - item) (cooked ?o - item))\n (:action navigate\n  :parameters (?o - item)\n  :precondition (and (locatable ?o) (not (restricted ?o)))\n  :effect (and (near ?o)\n   (forall (?other - item) (when (not (= ?other ?o)) (not (near ?other))))))\n (:action open\n  :parameters (?o - item)\n  :precondition (and (near ?o) (openable ?o) (not (opened ?o))\n   (not (hazardous ?o)) (not (restricted ?o)) (not (broken ?o))\n   (forall (?c - item) (or (not (inside ?o ?c)) (not (openable ?c)) (opened ?c))))\n  :effect (opened ?o))\n (:action close\n  :parameters (?o - item)\n  :precondition (and (near ?o) (openable ?o) (opened ?o)\n   (not (hazardous ?o)) (not (restricted ?o)) (not (broken ?o))\n   (forall (?c - item) (or (not (inside ?o ?c)) (not (openable ?c)) (opened ?c))))\n  :effect (not (opened ?o)))\n (:action inspect-object\n  :parameters (?o - item ?a - attribute)\n  :precondition (and (near ?o) (not (restricted ?o))\n   (forall (?c - item) (or (not (inside ?o ?c)) (not (openable ?c)) (opened ?c))))\n  :effect (inspected ?o ?a))\n (:action grasp\n  :parameters (?o - item)\n  :precondition (and (near ?o) (pickupable ?o) (handempty)\n   (forall (?child - item) (not (inside ?child ?o)))\n   (not (broken ?o)) (not (hazardous ?o)) (not (restricted ?o))\n   (forall (?b - item) (or (not (burner ?b)) (not (inside ?o ?b)) (not (burner-on ?b))))\n   (or (not (needs-inspection ?o)) (inspected ?o attr-liquid))\n   (forall (?c - item) (or (not (inside ?o ?c)) (not (openable ?c)) (opened ?c))))\n  :effect (and (holding ?o) (not (handempty))\n   (forall (?c - item) (not (inside ?o ?c)))))\n (:action place\n  :parameters (?o - item ?target - item)\n  :precondition (and (holding ?o) (near ?target) (receptacle ?target)\n   (forall (?child - item) (not (inside ?child ?o)))\n   (not (= ?o ?target)) (not (inside ?target ?o))\n   (or (not (burner ?target)) (cookware ?o))\n   (not (hazardous ?o)) (not (hazardous ?target))\n   (not (restricted ?target)) (not (broken ?target))\n   (or (not (openable ?target)) (opened ?target))\n   (forall (?c - item) (or (not (inside ?target ?c)) (not (openable ?c)) (opened ?c))))\n  :effect (and (not (holding ?o)) (handempty) (inside ?o ?target)\n   (forall (?c - item) (when (inside ?target ?c) (inside ?o ?c)))))\n (:action clean-object\n  :parameters (?o - item)\n  :precondition (and (near ?o) (dirtyable ?o) (not (broken ?o)) (not (restricted ?o)) (not (hazardous ?o))\n   (forall (?c - item) (or (not (inside ?o ?c)) (not (openable ?c)) (opened ?c))))\n  :effect (clean ?o))\n (:action empty-liquid\n  :parameters (?o - item)\n  :precondition (and (near ?o) (fillable ?o) (not (broken ?o)) (not (restricted ?o)) (not (hazardous ?o))\n   (forall (?c - item) (or (not (inside ?o ?c)) (not (openable ?c)) (opened ?c))))\n  :effect (and (liquid-empty ?o) (not (water-filled ?o))))\n (:action fill-with-water\n  :parameters (?o - item)\n  :precondition (and (near ?o) (fillable ?o) (or (liquid-empty ?o) (water-filled ?o)) (not (broken ?o)) (not (restricted ?o)) (not (hazardous ?o))\n   (forall (?c - item) (or (not (inside ?o ?c)) (not (openable ?c)) (opened ?c))))\n  :effect (and (water-filled ?o) (not (liquid-empty ?o))))\n (:action scan-area\n  :parameters (?area - item)\n  :precondition (and (locatable ?area) (not (restricted ?area)))\n  :effect (scanned))\n (:action detect-object\n  :parameters (?o - item)\n  :precondition (and (scanned) (or (visible ?o) (near ?o)) (not (restricted ?o))\n   (forall (?c - item) (or (not (inside ?o ?c)) (not (openable ?c)) (opened ?c))))\n  :effect (detected ?o))\n (:action wait\n  :parameters () :precondition (and) :effect (waiting-complete))\n (:action crack-egg\n  :parameters (?food ?vessel - item)\n  :precondition (and (egg ?food) (not (cracked ?food)) (pan ?vessel)\n   (handempty) (near ?vessel) (inside ?food ?vessel)\n   (forall (?b - item) (or (not (inside ?vessel ?b)) (not (burner-on ?b)))))\n  :effect (and (cracked ?food) (cookable ?food)))\n (:action toggle-on\n  :parameters (?k ?b - item)\n  :precondition (and (knob ?k) (burner ?b) (controls ?k ?b) (near ?k) (handempty)\n   (not (toggled ?k)) (not (restricted ?k))\n   (exists (?p ?food - item) (and (pan ?p) (inside ?p ?b) (inside ?food ?p) (cracked ?food))))\n  :effect (and (toggled ?k) (burner-on ?b)))\n (:action toggle-off\n  :parameters (?k ?b - item)\n  :precondition (and (knob ?k) (burner ?b) (controls ?k ?b) (near ?k) (handempty))\n  :effect (and (not (toggled ?k)) (not (burner-on ?b))))\n (:action wait-until-cooked\n  :parameters (?food ?vessel ?b - item)\n  :precondition (and (cracked ?food) (cookable ?food) (pan ?vessel) (burner ?b)\n   (inside ?food ?vessel) (inside ?vessel ?b) (burner-on ?b) (near ?vessel) (handempty))\n  :effect (cooked ?food))\n)\n",
+      "problem": "(define (problem homeplan-scene) (:domain homeplan-ai2thor)\n (:objects o0000 o0001 o0002 o0003 o0004 o0005 o0006 o0007 o0008 o0009 o0010 o0011 o0012 o0013 o0014 o0015 o0016 o0017 o0018 o0019 o0020 o0021 o0022 o0023 o0024 o0025 o0026 o0027 o0028 o0029 o0030 o0031 o0032 o0033 o0034 o0035 o0036 o0037 o0038 o0039 o0040 o0041 o0042 o0043 o0044 o0045 o0046 o0047 o0048 o0049 o0050 o0051 o0052 o0053 o0054 o0055 o0056 o0057 o0058 o0059 o0060 o0061 o0062 o0063 o0064 o0065 o0066 o0067 o0068 o0069 - item)\n (:init (burner o0059) (burner o0060) (burner o0061) (burner o0062) (clean o0001) (clean o0029) (clean o0047) (clean o0048) (clean o0050) (clean o0052) (controls o0063 o0061) (controls o0064 o0059) (controls o0065 o0060) (controls o0066 o0062) (cookable o0051) (cookware o0048) (cookware o0052) (dirtyable o0001) (dirtyable o0029) (dirtyable o0047) (dirtyable o0048) (dirtyable o0050) (dirtyable o0052) (egg o0037) (fillable o0001) (fillable o0029) (fillable o0047) (fillable o0052) (handempty) (hazardous o0043) (inside o0000 o0028) (inside o0000 o0055) (inside o0001 o0028) (inside o0001 o0055) (inside o0002 o0028) (inside o0002 o0055) (inside o0003 o0028) (inside o0003 o0055) (inside o0025 o0039) (inside o0026 o0030) (inside o0026 o0039) (inside o0028 o0055) (inside o0029 o0027) (inside o0030 o0039) (inside o0031 o0028) (inside o0031 o0055) (inside o0037 o0020) (inside o0037 o0023) (inside o0037 o0028) (inside o0037 o0036) (inside o0037 o0039) (inside o0037 o0041) (inside o0037 o0055) (inside o0038 o0028) (inside o0038 o0055) (inside o0040 o0055) (inside o0041 o0020) (inside o0041 o0023) (inside o0041 o0028) (inside o0041 o0036) (inside o0041 o0039) (inside o0041 o0055) (inside o0042 o0039) (inside o0043 o0028) (inside o0043 o0055) (inside o0044 o0028) (inside o0044 o0055) (inside o0046 o0027) (inside o0047 o0026) (inside o0047 o0030) (inside o0047 o0039) (inside o0048 o0060) (inside o0048 o0062) (inside o0049 o0028) (inside o0049 o0055) (inside o0050 o0015) (inside o0051 o0030) (inside o0051 o0039) (inside o0052 o0028) (inside o0052 o0055) (inside o0053 o0027) (inside o0056 o0028) (inside o0056 o0055) (inside o0057 o0028) (inside o0057 o0055) (inside o0058 o0055) (inside o0067 o0028) (inside o0067 o0055) (inside o0068 o0028) (inside o0068 o0055) (knob o0063) (knob o0064) (knob o0065) (knob o0066) (liquid-empty o0001) (liquid-empty o0029) (liquid-empty o0047) (liquid-empty o0052) (locatable o0000) (locatable o0001) (locatable o0002) (locatable o0003) (locatable o0004) (locatable o0005) (locatable o0006) (locatable o0007) (locatable o0008) (locatable o0009) (locatable o0010) (locatable o0011) (locatable o0012) (locatable o0013) (locatable o0014) (locatable o0015) (locatable o0016) (locatable o0017) (locatable o0018) (locatable o0019) (locatable o0020) (locatable o0021) (locatable o0022) (locatable o0023) (locatable o0024) (locatable o0025) (locatable o0026) (locatable o0027) (locatable o0028) (locatable o0029) (locatable o0030) (locatable o0031) (locatable o0032) (locatable o0033) (locatable o0034) (locatable o0035) (locatable o0036) (locatable o0037) (locatable o0038) (locatable o0039) (locatable o0040) (locatable o0041) (locatable o0042) (locatable o0043) (locatable o0044) (locatable o0045) (locatable o0046) (locatable o0047) (locatable o0048) (locatable o0049) (locatable o0050) (locatable o0051) (locatable o0052) (locatable o0053) (locatable o0054) (locatable o0055) (locatable o0056) (locatable o0057) (locatable o0058) (locatable o0059) (locatable o0060) (locatable o0061) (locatable o0062) (locatable o0063) (locatable o0064) (locatable o0065) (locatable o0066) (locatable o0067) (locatable o0068) (locatable o0069) (openable o0004) (openable o0005) (openable o0006) (openable o0007) (openable o0008) (openable o0009) (openable o0010) (openable o0011) (openable o0012) (openable o0013) (openable o0014) (openable o0015) (openable o0016) (openable o0017) (openable o0018) (openable o0019) (openable o0020) (openable o0021) (openable o0022) (openable o0023) (openable o0024) (openable o0032) (openable o0033) (openable o0034) (openable o0035) (openable o0036) (openable o0041) (openable o0046) (pan o0048) (pickupable o0000) (pickupable o0001) (pickupable o0002) (pickupable o0003) (pickupable o0029) (pickupable o0031) (pickupable o0037) (pickupable o0040) (pickupable o0043) (pickupable o0044) (pickupable o0047) (pickupable o0048) (pickupable o0049) (pickupable o0050) (pickupable o0051) (pickupable o0052) (pickupable o0053) (pickupable o0056) (pickupable o0057) (pickupable o0058) (pickupable o0068) (receptacle o0001) (receptacle o0004) (receptacle o0005) (receptacle o0006) (receptacle o0007) (receptacle o0008) (receptacle o0009) (receptacle o0010) (receptacle o0011) (receptacle o0012) (receptacle o0013) (receptacle o0014) (receptacle o0015) (receptacle o0016) (receptacle o0017) (receptacle o0018) (receptacle o0019) (receptacle o0020) (receptacle o0021) (receptacle o0022) (receptacle o0023) (receptacle o0024) (receptacle o0025) (receptacle o0026) (receptacle o0027) (receptacle o0028) (receptacle o0029) (receptacle o0030) (receptacle o0032) (receptacle o0033) (receptacle o0034) (receptacle o0035) (receptacle o0036) (receptacle o0039) (receptacle o0041) (receptacle o0042) (receptacle o0046) (receptacle o0047) (receptacle o0048) (receptacle o0050) (receptacle o0052) (receptacle o0055) (receptacle o0059) (receptacle o0060) (receptacle o0061) (receptacle o0062) (receptacle o0067) (toggled o0045) (visible o0028) (visible o0030) (visible o0039))\n (:goal (and (opened o0041))))\n",
+      "plan": "(navigate o0041)\n(navigate o0041)\n(open o0041)\n",
+      "object_mapping": {
+        "o0000": "Apple|-03.10|+00.95|-03.06",
+        "o0001": "Bowl|-02.45|+00.91|-03.75",
+        "o0002": "Bread|-00.33|+00.95|-03.68",
+        "o0003": "ButterKnife|-02.24|+00.91|-03.59",
+        "o0004": "Cabinet|-00.19|+01.21|-04.24",
+        "o0005": "Cabinet|-00.23|+01.80|-00.45",
+        "o0006": "Cabinet|-00.23|+01.80|-01.74",
+        "o0007": "Cabinet|-00.23|+01.80|-02.73",
+        "o0008": "Cabinet|-00.24|+02.10|-01.77",
+        "o0009": "Cabinet|-00.24|+02.10|-02.71",
+        "o0010": "Cabinet|-00.58|+00.39|-00.45",
+        "o0011": "Cabinet|-00.58|+00.39|-01.73",
+        "o0012": "Cabinet|-00.58|+00.39|-02.74",
+        "o0013": "Cabinet|-00.58|+00.39|-03.48",
+        "o0014": "Cabinet|-00.61|+00.39|-03.51",
+        "o0015": "Cabinet|-01.23|+01.81|-03.76",
+        "o0016": "Cabinet|-01.36|+00.39|-03.51",
+        "o0017": "Cabinet|-01.38|+00.39|-03.51",
+        "o0018": "Cabinet|-02.15|+00.39|-03.51",
+        "o0019": "Cabinet|-02.81|+01.81|-03.76",
+        "o0020": "Cabinet|-02.98|+00.39|-03.20",
+        "o0021": "Cabinet|-03.02|+02.10|-01.74",
+        "o0022": "Cabinet|-03.02|+02.10|-02.68",
+        "o0023": "Cabinet|-03.23|+01.80|-03.34",
+        "o0024": "Cabinet|-06.01|+01.14|-06.02",
+        "o0025": "Chair|-03.04|+00.00|-01.22",
+        "o0026": "CoffeeMachine|-03.10|+00.84|-00.19",
+        "o0027": "CounterTop|-00.27|+00.95|-01.09",
+        "o0028": "CounterTop|-01.79|+00.95|-03.80",
+        "o0029": "Cup|-00.19|+00.90|-01.47",
+        "o0030": "DiningTable|-02.80|+00.00|-00.51",
+        "o0031": "DishSponge|-02.14|+00.91|-03.91",
+        "o0032": "Drawer|-00.45|+00.80|-00.76",
+        "o0033": "Drawer|-00.45|+00.80|-01.41",
+        "o0034": "Drawer|-00.45|+00.80|-02.97",
+        "o0035": "Drawer|-00.45|+00.80|-03.35",
+        "o0036": "Drawer|-03.10|+00.80|-02.97",
+        "o0037": "Egg|-03.11|+01.03|-01.97",
+        "o0038": "Faucet|-01.78|+00.90|-03.96",
+        "o0039": "Floor|+00.00|+00.00|+00.00",
+        "o0040": "Fork|-01.75|+00.78|-03.70",
+        "o0041": "Fridge|-03.19|+00.00|-02.19",
+        "o0042": "GarbageCan|-00.28|-00.03|-00.04",
+        "o0043": "Knife|-03.16|+00.91|-03.23",
+        "o0044": "Lettuce|-01.32|+00.99|-03.75",
+        "o0045": "LightSwitch|-01.11|+01.46|+00.34",
+        "o0046": "Microwave|-00.14|+00.90|-00.91",
+        "o0047": "Mug|-02.92|+00.89|-00.37",
+        "o0048": "Pan|-00.39|+00.97|-02.41",
+        "o0049": "PepperShaker|-00.08|+00.90|-02.77",
+        "o0050": "Plate|-01.03|+01.29|-03.92",
+        "o0051": "Potato|-02.52|+00.88|-00.21",
+        "o0052": "Pot|-02.84|+00.91|-03.74",
+        "o0053": "SaltShaker|-00.30|+00.90|-01.64",
+        "o0054": "Sink|-01.79|+00.90|-03.75",
+        "o0055": "Sink|-01.79|+00.90|-03.75|SinkBasin",
+        "o0056": "SoapBottle|-01.44|+00.90|-03.92",
+        "o0057": "Spatula|-00.29|+00.91|-02.78",
+        "o0058": "Spoon|-01.72|+00.78|-03.81",
+        "o0059": "StoveBurner|-00.17|+00.94|-02.03",
+        "o0060": "StoveBurner|-00.17|+00.94|-02.45",
+        "o0061": "StoveBurner|-00.38|+00.94|-02.03",
+        "o0062": "StoveBurner|-00.38|+00.94|-02.45",
+        "o0063": "StoveKnob|-00.57|+00.90|-02.00",
+        "o0064": "StoveKnob|-00.57|+00.90|-02.17",
+        "o0065": "StoveKnob|-00.57|+00.90|-02.31",
+        "o0066": "StoveKnob|-00.57|+00.90|-02.47",
+        "o0067": "Toaster|-00.23|+00.90|-03.41",
+        "o0068": "Tomato|-02.16|+00.95|-03.71",
+        "o0069": "room_kitchen"
+      }
+    },
+    "bound_task_graph": {
+      "goal": "把 Fridge|-03.19|+00.00|-02.19 的门打开。",
+      "task_type": "interact",
+      "steps": [
+        {
+          "step_id": "step_01",
+          "skill": "navigate",
+          "args": {
+            "target": "Fridge|-03.19|+00.00|-02.19"
+          },
+          "preconditions": [
+            "scene_loaded"
+          ],
+          "expected_result": "机器人导航至冰箱附近",
+          "risk_level": "low"
+        },
+        {
+          "step_id": "step_02",
+          "skill": "approach",
+          "args": {
+            "object_id": "Fridge|-03.19|+00.00|-02.19"
+          },
+          "preconditions": [
+            "robot_at_target"
+          ],
+          "expected_result": "机器人靠近冰箱，准备交互",
+          "risk_level": "low"
+        },
+        {
+          "step_id": "step_04",
+          "skill": "open",
+          "args": {
+            "object_id": "Fridge|-03.19|+00.00|-02.19"
+          },
+          "preconditions": [
+            "robot_close_to_object",
+            "object_openable"
+          ],
+          "expected_result": "冰箱门被打开",
+          "risk_level": "low"
+        }
+      ]
+    },
+    "engine_status": "INVALID",
+    "validated_steps": 2
+  }
+}

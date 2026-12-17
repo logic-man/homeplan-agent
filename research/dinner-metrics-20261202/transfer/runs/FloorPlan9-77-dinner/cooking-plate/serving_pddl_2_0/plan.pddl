@@ -1,0 +1,5 @@
+(navigate o0054)
+(navigate o0054)
+(grasp o0054)
+(navigate o0070)
+(place o0054 o0070)

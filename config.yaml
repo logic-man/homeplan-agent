@@ -1,0 +1,36 @@
+# HomePlan Agent 默认配置文件
+# CLI 参数会覆盖此文件中的设置
+
+# 数据文件路径
+paths:
+  scene: homeplan_agent/data/home_scene.sample.json
+  skills: homeplan_agent/data/skill_library.sample.json
+  safety: homeplan_agent/data/safety_rules.sample.json
+  output: homeplan_agent/outputs/final_plan.json
+
+# LLM 设置
+llm:
+  provider: qwen            # Qwen API
+  model: qwen3.7-flash
+  api_key: null             # null = 从 .env 读取 QWEN_API_KEY
+
+# 符号执行
+symbolic:
+  enabled: false
+  output: homeplan_agent/outputs/execution_report.json
+
+# AI2-THOR 3D 仿真
+ai2thor:
+  enabled: false
+  scene_id: FloorPlan1
+  headless: true
+  report_output: homeplan_agent/outputs/ai2thor_execution_report.json
+  scene_graph_output: homeplan_agent/outputs/ai2thor_scene_graph.json
+
+# 跨任务记忆
+memory:
+  enabled: false
+  path: homeplan_agent/outputs/memory.json
+  user_id: default_user          # 当前交互用户 (用户记忆严格按此隔离)
+  robot_profile: homeplan_agent/data/robot_profile.sample.yaml  # 机器人核心定义
+  semantic_mapper_model: qwen3.7-flash  # 物品中英文映射用小参数模型 (留空则用规则兜底)

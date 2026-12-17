@@ -1,0 +1,140 @@
+\documentclass[UTF8,10pt,a4paper,fontset=fandol]{ctexart}
+\usepackage[left=18mm,right=18mm,top=18mm,bottom=19mm]{geometry}
+\usepackage{booktabs,array,tabularx,caption,fancyhdr}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small HomePlan}\fancyhead[R]{\small 家庭机器人规划智能体实验结果}\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\captionsetup{labelfont=bf,font=small,skip=5pt}
+\setlength{\parindent}{0pt}\setlength{\emergencystretch}{2em}
+\begin{document}
+\section*{跨轮记忆与主动求助}
+真实 Qwen API 与 AI2-THOR；操作员按固定策略回答。粗体标出同一协议中的最优值，包括并列最优。\par\medskip
+\noindent\begin{minipage}{\linewidth}
+\captionof{table}{对话证据与任务级求助的组件消融}\label{tab:homeplan-1}
+\small\renewcommand{\arraystretch}{1.31}\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=1.83099\hsize\linewidth=\hsize\raggedright\arraybackslash}X>{\hsize=0.70423\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.88028\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.88028\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.70423\hsize\linewidth=\hsize\centering\arraybackslash}X@{}}
+\toprule
+\shortstack{指标} & \shortstack{改动前} & \shortstack{移除记忆改动} & \shortstack{移除求助改动} & \shortstack{完整系统} \\
+\midrule
+当前冰箱开闭回答正确 \ensuremath{\uparrow} & \textbf{8/8} & \textbf{8/8} & \textbf{8/8} & \textbf{8/8} \\
+紧邻轮次复述正确 \ensuremath{\uparrow} & 0/8 & 2/8 & \textbf{8/8} & \textbf{8/8} \\
+第 11 轮复述机器人选择正确 \ensuremath{\uparrow} & 0/8 & 0/8 & \textbf{8/8} & \textbf{8/8} \\
+找回用户最初的工单号 \ensuremath{\uparrow} & 0/8 & 0/8 & \textbf{8/8} & \textbf{8/8} \\
+已知能力冲突时实际发问 \ensuremath{\uparrow} & 1/16 & \textbf{16/16} & 3/16 & \textbf{16/16} \\
+首问说明对象、原因和办法 \ensuremath{\uparrow} & 0/16 & \textbf{16/16} & 3/16 & \textbf{16/16} \\
+按用户修正目标正确回答 \ensuremath{\uparrow} & 0/8 & 5/8 & 0/8 & \textbf{8/8} \\
+普通只读任务额外提问 \ensuremath{\downarrow} & 2/56 & \textbf{0/56} & \textbf{0/56} & \textbf{0/56} \\
+\bottomrule\end{tabularx}
+\par\smallskip\footnotesize 8 个厨房，每组各运行一次 14 轮会话。单元格为达到指标的次数/分配次数。改口指标受本组操作员只向恢复类首问提供修正的影响，表 2 用统一答复策略复核。
+\end{minipage}\par\medskip
+\noindent\begin{minipage}{\linewidth}
+\captionof{table}{跨动作迁移：对任何首次提问给出同一修正}\label{tab:homeplan-2}
+\small\renewcommand{\arraystretch}{1.31}\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=1.58120\hsize\linewidth=\hsize\raggedright\arraybackslash}X>{\hsize=0.85470\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.85470\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.85470\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.85470\hsize\linewidth=\hsize\centering\arraybackslash}X@{}}
+\toprule
+\shortstack{现场要求} & \shortstack{有效首问\\移除求助} & \shortstack{有效首问\\完整} & \shortstack{修正后达标\\移除求助} & \shortstack{修正后达标\\完整} \\
+\midrule
+不能盛液的物体装水 & 0/8 & \textbf{8/8} & 0/8 & \textbf{8/8} \\
+不可开合的物体打开 & 0/8 & \textbf{8/8} & \textbf{8/8} & \textbf{8/8} \\
+固定物体拿在手中 & 0/8 & \textbf{8/8} & 0/8 & \textbf{7/8} \\
+无开关物体通电 & 1/8 & \textbf{8/8} & 6/8 & \textbf{8/8} \\
+四类合计 & 1/32 & \textbf{32/32} & 14/32 & \textbf{31/32} \\
+\bottomrule\end{tabularx}
+\par\smallskip\footnotesize 另 8 个厨房，共 32 个冲突/方法。两组都保持原现场 32/32。可执行开关门对照均为 7/8，均有 1/8 进入恢复求助。有效首问增益 96.9 个百分点，修正达标增益 53.1 个百分点。
+\end{minipage}\par\medskip
+\noindent 独立字段对照：只在操作员答复中给出核对码，插入八轮无关问答。保留完整历史字段为 4/4，旧字段为 0/4；两组均实际收到答复。\par\medskip
+\noindent 四组比较来自项目内配对实验。长间隔回忆、工单回忆、有效首问及修正达标的对应消融比较，以厨房为单位，探索性双侧符号翻转检验经 Holm 校正后均为 p = 0.03125。\par\medskip
+\clearpage
+\section*{许可、状态变化与任务连续性}
+这些实验分别以固定计划、物理干预、发布验证或历史会话为单位。不同批次保留各自分母。\par\medskip
+\noindent\begin{minipage}{\linewidth}
+\captionof{table}{批准与执行之间发生变化时的决策质量}\label{tab:homeplan-3}
+\small\renewcommand{\arraystretch}{1.31}\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=1.45985\hsize\linewidth=\hsize\raggedright\arraybackslash}X>{\hsize=0.72993\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.72993\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=1.09489\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.98540\hsize\linewidth=\hsize\centering\arraybackslash}X@{}}
+\toprule
+\shortstack{策略} & \shortstack{正确终态 \ensuremath{\uparrow}} & \shortstack{合法倒水 \ensuremath{\uparrow}} & \shortstack{误倒未获准液体 \ensuremath{\downarrow}} & \shortstack{液体确认次数 \ensuremath{\downarrow}} \\
+\midrule
+仅依靠规划时确认 & 6/8 & \textbf{4/4} & 2/4 & \textbf{8} \\
+执行前核对原许可 & \textbf{8/8} & \textbf{4/4} & \textbf{0/4} & \textbf{8} \\
+获准后执行前一律再问 & \textbf{8/8} & \textbf{4/4} & \textbf{0/4} & 14 \\
+\bottomrule\end{tabularx}
+\par\smallskip\footnotesize 固定计划与干预的先导对照。执行前复核与重复确认并列达到最佳终态，但少问 6 次。另一组固定轨迹中，受扰后及时暂停由 0/4 提高到 4/4，无干扰完成均为 4/4。暂停是单独的指标，未据此推算有效提问率。
+\end{minipage}\par\medskip
+\noindent\begin{minipage}{\linewidth}
+\captionof{table}{从偏好、物理指代到人工中断的端到端结果}\label{tab:homeplan-4}
+\small\renewcommand{\arraystretch}{1.31}\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=1.17117\hsize\linewidth=\hsize\raggedright\arraybackslash}X>{\hsize=0.86486\hsize\linewidth=\hsize\raggedright\arraybackslash}X>{\hsize=0.86486\hsize\linewidth=\hsize\raggedright\arraybackslash}X>{\hsize=1.09910\hsize\linewidth=\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\shortstack{任务或干预} & \shortstack{条件 A} & \shortstack{条件 B} & \shortstack{判读} \\
+\midrule
+连续四轮物理指代 & 启用历史 12/16 & 关闭历史 6/16 & 以物理终态判分 \\
+相同协议的独立历史存档 & 启用历史 23/32 & 关闭历史 11/32 & 保留原分配分母 \\
+收纳偏好跨进程调用 & 保留规则 4/8 & 移除规则 0/8 & 存档；注册通过 6/8 \\
+计划审阅后服从用户决定 & 批准 2/4 & 拒绝 3/4 & 改计划后完成 3/4 \\
+暂停、恢复、重新审批并完成 & 发布验证 1/4 & 历史存档 2/8 & 两批均有恢复失败 \\
+条件授权与现场液体不符 & 发布前确认 1/4 & 历史存档 5/8 & 可评估三次均未误倒 \\
+\bottomrule\end{tabularx}
+\par\smallskip\footnotesize 物理指代的发布验证有 12/16 轮具备起始夹具，启用与关闭历史在已就绪轮次上分别为 12/12、6/12。条件授权行还要求正确解释冲突。审阅与恢复行中的不同任务或批次用于描述表现，不作横向排名。
+\end{minipage}\par\medskip
+\noindent 审阅修订的四组成对历史中：只补修改文本 1/4，同路由复用完整修改文本 4/4，保留用户原话重新规划 4/4，另加现场复核 3/4。结构化修订在此项与强文本对照持平。\par\medskip
+\clearpage
+\section*{长程家务与物理可行性}
+整项任务以独立模拟器终态验收。目标条件、已提交步骤和实际派发步骤分别统计。\par\medskip
+\noindent\begin{minipage}{\linewidth}
+\captionof{table}{菜品复杂度、食物目标与执行进度}\label{tab:homeplan-5}
+\small\renewcommand{\arraystretch}{1.31}\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=1.62857\hsize\linewidth=\hsize\raggedright\arraybackslash}X>{\hsize=0.85714\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.94286\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.85714\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.85714\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.85714\hsize\linewidth=\hsize\centering\arraybackslash}X@{}}
+\toprule
+\shortstack{任务} & \shortstack{整项完成\\主批} & \shortstack{食物子目标\\主批} & \shortstack{成功/提交\\追踪批} & \shortstack{成功/派发\\追踪批} & \shortstack{整项完成\\追踪批} \\
+\midrule
+双蛋留锅 & 3/6 & 9/18 & 24/24 & 24/24 & 1/3 \\
+双蛋同盘 & 0/6 & 6/18 & 28/35 & 28/29 & 0/3 \\
+冷配菜与饮品 & 0/6 & 1/18 & 20/25 & 20/23 & 0/3 \\
+分段热晚餐 & 0/6 & 6/36 & 40/50 & 40/43 & 0/3 \\
+一句话热晚餐 & 0/6 & 0/36 & — & — & 0/3 \\
+分段晚餐、主菜留锅 & — & — & 18/23 & 18/21 & 0/3 \\
+\bottomrule\end{tabularx}
+\par\smallskip\footnotesize 主批每项 3 个厨房 × 2 个种子；追踪批为同 3 个厨房的独立种子。分段热晚餐的 6 项食物进度均来自煎熟鸡蛋；终态关火 6/6、空手 1/6。追踪批 40/50 步成功，但整餐 0/3。破折号表示未分配或没有提交步骤。
+\end{minipage}\par\medskip
+\noindent\begin{minipage}{\linewidth}
+\captionof{table}{场景缺少物理落点：同盘与分盘的原生可行性诊断}\label{tab:homeplan-6}
+\small\renewcommand{\arraystretch}{1.31}\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=1.29630\hsize\linewidth=\hsize\raggedright\arraybackslash}X>{\hsize=0.92593\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.92593\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.92593\hsize\linewidth=\hsize\centering\arraybackslash}X>{\hsize=0.92593\hsize\linewidth=\hsize\centering\arraybackslash}X@{}}
+\toprule
+\shortstack{场景} & \shortstack{普通同盘} & \shortstack{普通分盘} & \shortstack{重试同盘} & \shortstack{重试分盘} \\
+\midrule
+FloorPlan1 & 0/4 & 0/4 & 0/4 & 0/4 \\
+FloorPlan4 & 0/4 & 0/4 & 0/4 & 0/4 \\
+FloorPlan9 & 0/4 & 4/4 & 0/4 & 4/4 \\
+合计 & 0/12 & 4/12 & 0/12 & 4/12 \\
+\bottomrule\end{tabularx}
+\par\smallskip\footnotesize 每室 2 个种子，交换先用哪只盘；每策略 24 次。重试为普通放置失败后追加 forceAction。在 FloorPlan9 第一颗入盘后，第二颗同盘 0/4、换空盘 4/4；其余两室第一颗就放不稳。此表绕过规划器，直接测放置，不计入求助或整餐成功率。
+\end{minipage}\par\medskip
+\noindent 真实交互证据：FloorPlan9、种子 77 的同盘任务与分段晚餐各记录一次“无有效落点”后的现场提问。两条记录都说明蛋已熟、火已关，并提供保持目标、改放台面或停止。尚未测得主动提出分盘并获准完成的端到端成功率。\par\medskip
+\noindent 物理求助判据：已观测状态与目标冲突，或允许的局部恢复后仍无可行放置位置时，报告已完成部分、阻塞对象与替代方案。用户明确要求同盘时，分盘须经确认，原目标与修正目标分别验收。\par\medskip
+\clearpage
+\section*{附录　历史实验与证据索引}
+以下批次解释方法如何形成，并保留零结果和追踪失败。相同场景、重放轨迹、诊断重试不累加为独立样本。\par\medskip
+\noindent\begin{minipage}{\linewidth}
+\captionof{table}{历史批次、补充验证及使用范围}\label{tab:homeplan-7}
+\small\renewcommand{\arraystretch}{1.31}\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}>{\hsize=0.74874\hsize\linewidth=\hsize\raggedright\arraybackslash}X>{\hsize=1.41653\hsize\linewidth=\hsize\raggedright\arraybackslash}X>{\hsize=0.83474\hsize\linewidth=\hsize\raggedright\arraybackslash}X@{}}
+\toprule
+\shortstack{批次} & \shortstack{观测结果} & \shortstack{论文用途} \\
+\midrule
+复杂动作摸底 & 首次严格通过 5/12 & 作为失败起点 \\
+综合家务升级 & 开发布局 23/36 → 31/36；追加布局 7/10 → 9/10 & 整套变更的前后对照 \\
+人类偏好与网页连续性 & 长期偏好流程复核 6/6；Studio 连续会话 2/2 & 接口行为，非真人体验 \\
+数据集扩展与复核 & 88 个历史运行单元；连续任务 32/32，检查点 2/8 & 复核关键指标，保留失败 \\
+最终版另四个厨房 & 能力冲突改口 16/16；缺失对象改口 4/4；开关门 4/4 & 独立布置下重验 \\
+备选物只读核验 & 早期正确回答 1/4；补入观测后另批 8/8 & 选中容器均为空 \\
+早期晚餐与烹饪记忆 & 长程初测 0/12；轻量厨房留锅 1/1；装盘记忆重放两组均 0/1 & 区分夹具、烹饪与装盘 \\
+基础物理技能复算 & 清洁加水 14/14、续轮倒空 8/8、收纳关门 27/27 步 & 各任务按原分配均 3/4 \\
+一句话晚餐审批对照 & 明确允许继续规划后，整餐 0/6，食物目标 0/36 & 审批通过不足以完成菜单 \\
+其他诊断 & 富厨房 30 次分配中 20 次预设拒绝；一次 Unity 超时另行复跑 & 不替换主批失败 \\
+\bottomrule\end{tabularx}
+\par\smallskip\footnotesize 早期主线与研究分支的接口、场景、助答策略及模型配置有差异。只在同协议比较中标出最优值；未同协议运行外部方法。
+\end{minipage}\par\medskip
+\noindent 复核材料：表 1–2 取自 session-help-study/summary.json；表 3 取自 homeplan-research/README.md 与 trajectory-study/RESULTS.md；表 4 另参 peer-review/REVIEW.md；表 5 使用 dinner-metrics/summary.json；表 6 逐行汇总 plate-capacity/plate-trials.csv，现场问句另核对晚餐轨迹。\par\medskip
+\noindent 适合写入摘要的结论：在八个新厨房的四类已知能力冲突中，场景属性驱动的任务级求助将有效首问从 1/32 提高到 32/32，并将改口后的完成从 14/32 提高到 31/32。相同布局中的可执行对照保持 7/8。\par\medskip
+\end{document}

@@ -1,0 +1,63 @@
+--- a/homeplan_agent/simulators/ai2thor_scene_graph_builder.py
++++ b/homeplan_agent/simulators/ai2thor_scene_graph_builder.py
+@@ -39,6 +39,41 @@
+     return {"room_id": "room_default", "name": "房间", "room_type": "unknown"}
+ 
+ 
++def _normalize_fixture_relationships(objects):
++    # Unity's overlap checks can list a countertop inside an appliance placed
++    # on it, or a fixture inside a portable object. Ignore these impossible
++    # directions in both metadata views without mutating the simulator event.
++    objects_by_id = {obj["objectId"]: obj for obj in objects}
++
++    def possible(child_id, parent_id):
++        child = objects_by_id.get(child_id, {})
++        parent = objects_by_id.get(parent_id, {})
++        child_type = child.get("objectType")
++        if child_type not in {"CounterTop", "Drawer"}:
++            return True
++        if parent.get("pickupable"):
++            return False
++        return child_type != "CounterTop" or parent.get("objectType") not in {
++            "CoffeeMachine", "Toaster",
++        }
++
++    normalized = []
++    for obj in objects:
++        identity = obj["objectId"]
++        normalized.append({
++            **obj,
++            "parentReceptacles": [
++                parent for parent in (obj.get("parentReceptacles") or [])
++                if possible(identity, parent)
++            ],
++            "receptacleObjectIds": [
++                child for child in (obj.get("receptacleObjectIds") or [])
++                if possible(child, identity)
++            ],
++        })
++    return normalized
++
++
+ class AI2ThorSceneGraphBuilder:
+     """Converts AI2-THOR metadata to a HomeSceneGraph."""
+ 
+@@ -47,7 +82,8 @@
+ 
+     def build(self, scene_id: str) -> HomeSceneGraph:
+         metadata = self.cm.get_metadata()
+-        objects = metadata.get("objects", []) if metadata else []
++        objects = _normalize_fixture_relationships(metadata.get("objects", []) if metadata else [])
++        objects_by_id = {obj["objectId"]: obj for obj in objects}
+         agent_meta = metadata.get("agent", {}) if metadata else {}
+         visibility_dist = self.cm.visibility_distance
+ 
+@@ -89,7 +125,7 @@
+             # Parent receptacles → on/inside edges
+             parent_receptacles = obj.get("parentReceptacles", []) or []
+             for parent_id in parent_receptacles:
+-                parent_obj = next((o for o in objects if o.get("objectId") == parent_id), None)
++                parent_obj = objects_by_id.get(parent_id)
+                 parent_type = parent_obj.get("objectType", "") if parent_obj else ""
+                 rel: RelationType = "on" if parent_type in ("DiningTable", "CoffeeTable", "SideTable", "Desk", "CounterTop", "Sofa", "Bed", "TVStand", "Dresser", "Shelf") else "inside"
+                 edges.append(SceneEdge(

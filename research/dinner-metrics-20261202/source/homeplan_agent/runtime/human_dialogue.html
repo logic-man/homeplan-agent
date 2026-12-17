@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HomePlan · 任务对话</title>
+<style>
+:root{color-scheme:light;--paper:#f6f5ef;--ink:#152c24;--line:#c9d0c3;--white:#fffdf7;--green:#195a43}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 "Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+main{max-width:760px;margin:auto;padding:32px clamp(18px,5vw,56px) 60px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:18px}
+h1{font-size:22px;margin:0}#status{font-size:14px;color:var(--green)}
+section{margin-top:24px}article{padding:18px 20px;background:var(--white);border-left:4px solid var(--green);margin-bottom:10px}
+article p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.answer{margin-left:24px;border-left-color:var(--line)}
+h2{font-size:clamp(22px,4vw,30px);line-height:1.4;margin:0 0 14px}#detail{white-space:pre-wrap;overflow-wrap:anywhere}
+button,textarea{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--white);padding:10px 14px;cursor:pointer;text-align:left}
+button:disabled{opacity:.55;cursor:default}button:focus-visible,textarea:focus-visible{outline:3px solid #32775d;outline-offset:2px}
+#choices{display:grid;gap:8px;margin:14px 0 20px}textarea{display:block;width:100%;min-height:86px;margin:6px 0 10px;padding:10px;background:var(--white);border:1px solid var(--line);resize:vertical}
+#send{background:var(--green);color:white}#cancel{margin-left:8px}#error{color:#8d3127;min-height:1.5em}
+</style>
+<main>
+  <header><h1>HomePlan · 任务对话</h1><span id="status" role="status">正在连接</span></header>
+  <section id="history" aria-label="已完成的对话"></section>
+  <section id="prompt" hidden aria-label="当前问题">
+    <h2 id="question"></h2><p id="detail"></p><div id="choices"></div>
+    <form id="form">
+      <label id="text-label" for="text">自己填写</label>
+      <textarea id="text" placeholder="用自己的话补充信息…" maxlength="2000"></textarea>
+      <button id="send" type="submit">发送回复</button><button id="cancel" type="button">停止本次任务</button>
+    </form>
+    <p id="error" role="alert"></p>
+  </section>
+  <button id="stop-execution" hidden>在当前动作结束后停止</button>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const panel = byId('prompt'), form = byId('form'), text = byId('text');
+let current = null, sending = false, done = false, historySize = 0;
+async function submit(kind, value = '') {
+  if (sending || !current) return;
+  sending = true;
+  byId('error').textContent = '';
+  const id = current;
+  panel.querySelectorAll('button').forEach(button => button.disabled = true);
+  try {
+    const response = await fetch('reply', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id,kind,value})});
+    if (!response.ok) throw new Error((await response.json()).error);
+    if (id === current) { current = null; panel.hidden = true; }
+  } catch (error) {
+    if (id === current) byId('error').textContent = error.message || '发送失败，请重试。';
+  } finally {
+    sending = false;
+    panel.querySelectorAll('button').forEach(button => button.disabled = false);
+  }
+}
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  if (text.value.trim()) submit('text',text.value);
+  else { byId('error').textContent = '请填写回复，或选择一个选项。'; text.focus(); }
+});
+byId('cancel').onclick = () => submit('cancel');
+function show(request) {
+  panel.hidden = !request;
+  if (!request) { current = null; return; }
+  if (current === request.id) return;
+  current = request.id;
+  byId('question').textContent = request.question;
+  byId('detail').textContent = request.detail;
+  byId('error').textContent = '';
+  text.value = '';
+  byId('text-label').hidden = text.hidden = byId('send').hidden = request.allow_text === false;
+  const list = byId('choices');
+  list.replaceChildren();
+  for (const [key, label] of Object.entries(request.choices)) {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.onclick = () => submit('choice', key);
+    list.append(button);
+  }
+}
+async function poll() {
+  try {
+    const response = await fetch('state', {cache:'no-store'});
+    if (!response.ok) throw new Error();
+    const {request,history,terminal,execution,stopping} = await response.json();
+    const stop = byId('stop-execution');
+    stop.hidden = !execution;
+    stop.disabled = Boolean(stopping);
+    stop.textContent = stopping ? '正在等待当前动作结束' : '在当前动作结束后停止';
+    stop.onclick = async () => {
+      stop.disabled = true;
+      try {
+        const response = await fetch('reply', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:execution,kind:'stop_execution'})});
+        if (!response.ok) stop.disabled = false;
+      } catch { stop.disabled = false; }
+    };
+    for (const turn of history.slice(historySize)) {
+      for (const [role, message] of [['智能体',turn.question],['你',turn.answer]]) {
+        const item = document.createElement('article');
+        if (role === '你') item.className = 'answer';
+        const label = document.createElement('strong'), body = document.createElement('p');
+        label.textContent = role; body.textContent = message;
+        item.append(label,body); byId('history').append(item);
+      }
+    }
+    historySize = history.length;
+    byId('status').textContent = terminal || (request ? '等待你的回复' : '智能体正在处理');
+    show(request);
+    done = Boolean(terminal);
+  } catch { byId('status').textContent = '连接中断，正在重连'; }
+  if (!done) setTimeout(poll, 450);
+}
+poll();
+</script>
+</html>
